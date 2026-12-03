@@ -206,14 +206,20 @@ let main originalArguments =
     let repositoryRoot =
         if File.Exists(policyPath) then Path.GetDirectoryName(policyPath)
         else policySearchDirectory
-    let discoveredProjects = ProjectSystem.discoverProjectPaths path
+    let discoveredProjects, discoveryFailures =
+        try ProjectSystem.discoverProjectPaths path, []
+        with
+        | :? System.Xml.XmlException
+        | :? IOException
+        | :? UnauthorizedAccessException ->
+            [], ["Could not read the requested project or solution."]
     let boundaryErrors = FsAssay.Analyzers.BoundaryPolicy.validateGraph config.boundaries (discoveredProjects |> List.map (fun project -> Path.GetRelativePath(config.directory, project)))
     let configErrors = configErrors @ boundaryErrors
     let initialInputs, snapshotErrors =
         try Assessment.capture repositoryRoot, []
         with error -> [||], [error.Message]
-    let mutable loadedProjectPaths = Set.empty<string>
-    let mutable projectLoadFailures: string list = []
+    let mutable loadedProjectFrameworks = Map.empty<string, string list>
+    let mutable projectLoadFailures = discoveryFailures
 
     printfn "🧪 FsAssay Engine v%s — Scanning target: %s [Profile: %s]" ProductIdentity.Version path config.profile // EXPECT: FSA-F04
     
@@ -251,12 +257,17 @@ let main originalArguments =
             | Some _ -> []
             | None ->
                 try
-                    let loaded = ProjectSystem.getTargetProjects path
-                    loadedProjectPaths <- loaded |> List.map (fun options -> Path.GetFullPath(options.ProjectFileName)) |> Set.ofList
-                    loaded
+                    let loaded = ProjectSystem.getTargetProjectsWithFrameworks path
+                    loadedProjectFrameworks <-
+                        loaded
+                        |> List.groupBy (fun project -> Path.GetFullPath(project.Options.ProjectFileName))
+                        |> List.map (fun (project, entries) ->
+                            project, entries |> List.collect _.TargetFrameworks |> List.distinct |> List.sort)
+                        |> Map.ofList
+                    loaded |> List.map _.Options
                 with e ->
                     printfn "💥 Project System Failure: %s" e.Message // EXPECT: FSA-F04
-                    projectLoadFailures <- [ e.Message ]
+                    projectLoadFailures <- discoveryFailures @ [ e.Message ]
                     []
                 
         let hasProjFiles = 
@@ -424,16 +435,21 @@ let main originalArguments =
         |> List.map (fun project ->
             let fullPath = Path.GetFullPath(project)
             let projectClass = ProjectSystem.projectClass fullPath
-            let frameworks = ProjectSystem.projectTargetFrameworks fullPath
+            let observedFrameworks = Map.tryFind fullPath loadedProjectFrameworks
+            let frameworks =
+                observedFrameworks
+                |> Option.defaultWith (fun () -> ProjectSystem.projectTargetFrameworks fullPath |> Array.toList)
             let policyAvailable = policyErrors.IsEmpty
             let supportedClass = Array.contains projectClass policy.requiredProjectClasses
-            let supportedFramework = not (Array.isEmpty frameworks) && frameworks |> Array.forall (fun framework -> Array.contains framework policy.requiredTargetFrameworks)
+            let supportedFramework =
+                not (List.isEmpty frameworks) &&
+                List.forall (fun framework -> Array.contains framework policy.requiredTargetFrameworks) frameworks
             let supported = policyAvailable && supportedClass && supportedFramework
-            let loaded = loadedProjectPaths.Contains fullPath
+            let loaded = Option.isSome observedFrameworks
             ({
                 Path = fullPath
                 ProjectClass = projectClass
-                TargetFrameworks = frameworks |> Array.toList
+                TargetFrameworks = frameworks
                 Supported = supported
                 Loaded = loaded
                 Disposition =
@@ -442,7 +458,7 @@ let main originalArguments =
                     else Authority.ProjectDisposition.Loaded
                 Reason =
                     if not supported then
-                        let frameworkText = String.concat ", " (frameworks |> Array.toList)
+                        let frameworkText = String.concat ", " frameworks
                         let causes = [
                             if not policyAvailable then $"policy unavailable; support classification withheld for project class '{projectClass}' and target frameworks [{frameworkText}]"
                             else

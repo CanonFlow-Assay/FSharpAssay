@@ -300,6 +300,18 @@ let tests =
                 Expect.equal receipt.counts.projectsSupported 0 "receipt must retain unsupported classification"
                 Expect.equal receipt.counts.projectsUnsupported 1 "receipt must retain unsupported count")
 
+        testCase "project framework evidence includes inherited MSBuild properties" <| fun _ ->
+            withTempRoot (fun root ->
+                let project = Path.Combine(root, "Inherited.fsproj")
+                File.WriteAllText(
+                    Path.Combine(root, "Directory.Build.props"),
+                    "<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>")
+                File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><Compile Include=\"Library.fs\" /></ItemGroup></Project>")
+                File.WriteAllText(Path.Combine(root, "Library.fs"), "module Library\nlet value = 1\n")
+                let loaded = ProjectSystem.getTargetProjectsWithFrameworks project
+                Expect.hasLength loaded 1 "the inherited-framework project must load"
+                Expect.sequenceEqual loaded.Head.TargetFrameworks [ "net11.0" ] "the framework must come from MSBuild evaluation")
+
         testCase "zero loaded projects is Inconclusive" <| fun _ ->
             withTempRoot (fun root ->
                 let unavailable = { (completeFacts root).Projects.Head with Supported = true; Loaded = false; Disposition = Authority.ProjectDisposition.LoadFailed; Reason = "load failed" }

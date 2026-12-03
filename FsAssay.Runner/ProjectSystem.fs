@@ -69,31 +69,49 @@ module ProjectSystem =
         elif name.Contains("runner") then "cli"
         else "other"
 
-    let loadProjects (paths: string list) =
+    type LoadedProject = {
+        Options: FSharpProjectOptions
+        TargetFrameworks: string list
+    }
+
+    let private withFrameworks (loaded: seq<Types.ProjectOptions>) =
+        let projects = Seq.toList loaded
+        projects
+        |> List.map (fun project ->
+            let frameworks =
+                project.TargetFramework :: project.ProjectSdkInfo.TargetFrameworks
+                |> List.filter (System.String.IsNullOrWhiteSpace >> not)
+                |> List.distinct
+                |> List.sort
+            { Options = FCS.mapToFSharpProjectOptions project projects
+              TargetFrameworks = frameworks })
+
+    let private loadProjectsWithFrameworks (paths: string list) =
         let toolsPath = None |> Init.init (Directory.GetCurrentDirectory() |> DirectoryInfo) // EXPECT: FSA2022
         let loader = WorkspaceLoader.Create(toolsPath, [])
-        let parsed = loader.LoadProjects paths
-        
-        parsed 
-        |> Seq.map (fun p -> FCS.mapToFSharpProjectOptions p parsed)
-        |> Seq.toList // EXPECT: FSA-P03
+        loader.LoadProjects paths |> withFrameworks
 
-    let loadSolution (path: string) =
+    let loadProjects paths =
+        loadProjectsWithFrameworks paths |> List.map _.Options
+
+    let private loadSolutionWithFrameworks (path: string) =
         let toolsPath = None |> Init.init (Directory.GetCurrentDirectory() |> DirectoryInfo) // EXPECT: FSA2022
         let loader = WorkspaceLoader.Create(toolsPath, [])
-        let parsed = loader.LoadSln path
-        
-        parsed 
-        |> Seq.map (fun p -> FCS.mapToFSharpProjectOptions p parsed)
-        |> Seq.toList // EXPECT: FSA-P03
+        loader.LoadSln path |> withFrameworks
 
-    let getTargetProjects (path: string) =
+    let loadSolution path =
+        loadSolutionWithFrameworks path |> List.map _.Options
+
+    let getTargetProjectsWithFrameworks (path: string) =
         match path with
-        | _ when path.EndsWith(".sln") -> discoverProjectPaths path |> loadProjects
-        | _ when path.EndsWith(".slnx") -> loadSolution path
-        | _ when path.EndsWith(".fsproj") -> loadProjects [path]
+        | _ when path.EndsWith(".sln") -> discoverProjectPaths path |> loadProjectsWithFrameworks
+        | _ when path.EndsWith(".slnx") -> loadSolutionWithFrameworks path
+        | _ when path.EndsWith(".fsproj") -> loadProjectsWithFrameworks [path]
         | _ when File.Exists(path) -> [] // EXPECT: FSA2022
         | _ -> 
             let projs = Directory.GetFiles(path, "*.fsproj", SearchOption.AllDirectories) // EXPECT: FSA2022
             if projs.Length = 0 then []
-            else projs |> Array.toList |> loadProjects
+            else projs |> Array.toList |> loadProjectsWithFrameworks
+
+    let getTargetProjects path =
+        getTargetProjectsWithFrameworks path |> List.map _.Options

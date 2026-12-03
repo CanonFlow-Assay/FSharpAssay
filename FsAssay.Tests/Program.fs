@@ -496,6 +496,22 @@ let runE2EWithPluginPath (pluginPath: string) =
 
 let e2eTests =
     testList "Phase 5 Hardening E2E Fault Injection" [
+        testCase "unevaluable solution returns an Inconclusive receipt" <| fun _ ->
+            RefreshTests.temporary (fun root ->
+                let target = Path.Combine(root, "Broken.slnx")
+                let receipt = Path.Combine(root, "verify.json")
+                File.WriteAllText(target, "<Solution><Project")
+                let exit, output, error = runCli ["verify"; "--out-json"; receipt; target]
+                Expect.equal exit 2 (output + error)
+                use document = JsonDocument.Parse(File.ReadAllBytes(receipt))
+                let raw = document.RootElement
+                Expect.equal (raw.GetProperty("outcome").GetString()) "Inconclusive" "missing project evidence"
+                Expect.isFalse (raw.GetProperty("authoritative").GetBoolean()) "incomplete receipt"
+                Expect.isTrue
+                    (raw.GetProperty("reasons").EnumerateArray()
+                     |> Seq.exists (fun reason -> reason.GetProperty("detail").GetString() = "Could not read the requested project or solution."))
+                    "discovery failure retained")
+
         testCase "FSA-TDD04 CLI reads file additions using literal Git paths" <| fun _ ->
             RefreshTests.temporary (fun root ->
                 let git arguments =
