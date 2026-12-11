@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="foundation/GraphFoundation.fsproj" />
+  <Project Path="consumer/GraphConsumer.fsproj" />
+  <Project Path="linked/GraphLinked.fsproj" />
+  <Project Path="driver/GraphDriver.fsproj" />
+</Solution>

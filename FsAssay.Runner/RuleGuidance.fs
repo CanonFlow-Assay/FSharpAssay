@@ -7,7 +7,7 @@ module RuleGuidance =
             "Replace partial Option.get/.Value with pattern matching or Option.map/bind. A guard in another branch or helper is not a proof this detector understands. Preserve the None behavior and test callers.",
             "match value with Some item -> Ok item | None -> Error MissingValue"
         | "FSA-C05" ->
-            "The F# compiler supplies incomplete-pattern diagnostic FS0025. Treat it as an error in projects requiring total decisions. A wildcard can hide future DU cases; review it separately. Compiler-incomplete source is unavailable evidence.",
+            "The F# compiler supplies incomplete-pattern diagnostic FS0025. Review the uncovered inputs and test the behavior of any added cases. A wildcard can hide future cases. Review exception-handler coverage separately. Promoted compiler errors can leave scan evidence incomplete.",
             "match outcome with Accepted value -> value | Rejected reason -> handle reason"
         | "FSA2022" | "FSA-C15" ->
             "Keep domain decisions independent of known filesystem/network sinks. Pass values or core-owned functions from an explicit shell adapter. The detector recognizes selected symbols, not every transitive effect. MemoryStream is not external I/O.",

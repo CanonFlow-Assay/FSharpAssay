@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../core/EffectsCore.fsproj" />
+    <ProjectReference Include="../neutral/EffectsNeutral.fsproj" />
+    <Compile Include="ShellOverride.fs" />
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+</Project>

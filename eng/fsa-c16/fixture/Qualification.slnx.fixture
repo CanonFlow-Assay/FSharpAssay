@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="core/MutableCore.fsproj" />
+  <Project Path="neutral/MutableNeutral.fsproj" />
+  <Project Path="shell/MutableDriver.fsproj" />
+</Solution>

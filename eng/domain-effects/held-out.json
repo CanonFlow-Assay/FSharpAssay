@@ -1,0 +1,40 @@
+{
+  "repository": "SwaggerProvider",
+  "commit": "caabeaf80f977918b6f623775d79d5e850d8577c",
+  "tree": "830b092f7b1819fbe9436c9ddc127f3dfef7b077",
+  "profile": "core",
+  "targets": ["net10.0", "netstandard2.0"],
+  "sources": [
+    {
+      "path": "src/SwaggerProvider.DesignTime/Utils.fs",
+      "projects": ["src/SwaggerProvider.DesignTime/SwaggerProvider.DesignTime.fsproj"],
+      "cases": [
+        {"line": 19, "rules": [], "operation": "Path.IsPathRooted"},
+        {"line": 56, "rules": [], "operation": "Path.Combine and Path.GetPathRoot"},
+        {"line": 182, "rules": [], "operation": "HttpRequestMessage and HttpMethod.Get"},
+        {"line": 190, "rules": [], "operation": "HttpClientHandler construction and configuration"},
+        {"line": 192, "rules": [], "operation": "HttpClient construction and timeout assignment"},
+        {"line": 196, "rules": ["FSA2022"], "operation": "HttpClient.SendAsync"},
+        {"line": 217, "rules": [], "operation": "StreamReader constructed over an injected stream"},
+        {"line": 241, "rules": ["FSA2022"], "operation": "File.Exists"},
+        {"line": 245, "rules": ["FSA2022"], "operation": "File.Exists"},
+        {"line": 253, "rules": ["FSA2022", "FSA-C15"], "operation": "File.ReadAllText inside an async expression"}
+      ]
+    },
+    {
+      "path": "src/SwaggerProvider.Runtime/ProvidedApiClientBase.fs",
+      "projects": ["src/SwaggerProvider.DesignTime/SwaggerProvider.DesignTime.fsproj", "src/SwaggerProvider.Runtime/SwaggerProvider.Runtime.fsproj"],
+      "cases": [
+        {"line": 51, "rules": ["FSA2022"], "operation": "HttpClient.SendAsync"},
+        {"line": 53, "rules": [], "operation": "HttpResponseMessage.IsSuccessStatusCode"}
+      ]
+    },
+    {
+      "path": "paket-files/fsprojects/FSharp.TypeProviders.SDK/src/ProvidedTypes.fs",
+      "projects": ["src/SwaggerProvider.DesignTime/SwaggerProvider.DesignTime.fsproj", "src/SwaggerProvider.Runtime/SwaggerProvider.Runtime.fsproj"],
+      "cases": [
+        {"line": 8410, "rules": ["FSA2022", "FSA-C15"], "operation": "File.Delete in Paket-linked implementation"}
+      ]
+    }
+  ]
+}

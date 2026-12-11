@@ -307,8 +307,8 @@
       },
       "System.Security.Cryptography.Pkcs": {
         "type": "Transitive",
-        "resolved": "9.0.0",
-        "contentHash": "8tluJF8w9si+2yoHeL8rgVJS6lKvWomTDC8px65Z8MCzzdME5eaPtEQf4OfVGrAxB5fW93ncucy1+221O9EQaw=="
+        "resolved": "9.0.21",
+        "contentHash": "KD+oHoYIxwNCajjVe58WVwq9cRpum+Pg3tRveDRtkcaw6w3oc7sNBoMRtb5P5OehI3bgv1ucMpgjf8lpj5J96A=="
       },
       "System.Security.Cryptography.ProtectedData": {
         "type": "Transitive",
@@ -317,10 +317,10 @@
       },
       "System.Security.Cryptography.Xml": {
         "type": "Transitive",
-        "resolved": "9.0.0",
-        "contentHash": "GQZn5wFd+pyOfwWaCbqxG7trQ5ox01oR8kYgWflgtux4HiUNihGEgG2TktRWyH+9bw7NoEju1D41H/upwQeFQw==",
+        "resolved": "9.0.21",
+        "contentHash": "6XZ42JXU1q4uzkQvZ0sV9ytXD09IGlk1OdJLuuvHfECdhukURombVrnYSKLUOR1tuY2u7ZRJuZfj2Da+2KpF+g==",
         "dependencies": {
-          "System.Security.Cryptography.Pkcs": "9.0.0"
+          "System.Security.Cryptography.Pkcs": "9.0.21"
         }
       },
       "fsassay.analyzers": {
@@ -329,7 +329,9 @@
           "FSharp.Analyzers.SDK": "[0.43.0, )",
           "FSharp.Compiler.Service": "[43.13.404, )",
           "FSharp.Core": "[10.1.404, )",
-          "FSharpLint.Core": "[0.27.0, )"
+          "FSharpLint.Core": "[0.27.0, )",
+          "System.Security.Cryptography.Pkcs": "[9.0.21, )",
+          "System.Security.Cryptography.Xml": "[9.0.21, )"
         }
       },
       "fsassay.canonflow.plugin": {

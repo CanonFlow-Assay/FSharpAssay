@@ -1,0 +1,10 @@
+{
+  "reviewIssue": 7,
+  "reviewedProducer": "9fcca09c5d2631588b425bb2a570f6121cddb31e",
+  "reviewArchiveSha256": "68b6491c36034113410ee3f3ceb1c734a3e6a779b96f0c7b1e032eb968788ba9",
+  "fixtureTree": "dc5430dc025f3eefad1d153de21fb7f3856ac604",
+  "frozenExpectationsSha256": "9130e40ed5a057dedfff726ea85750b0ee1c54e1f6af34d9dfa8f862a715b55d",
+  "policySha256": "69360dce5e6e9215cc9d11a05fafd8e2df1e69fe6a0fd1d567d91564eda8c3bd",
+  "adjudicatedSource": "TryWith.fs",
+  "adjudication": "The partial exception handler emits no FS0025. The overflow behavior control confirms propagation."
+}

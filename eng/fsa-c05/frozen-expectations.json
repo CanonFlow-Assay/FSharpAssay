@@ -1,0 +1,109 @@
+{
+  "cases": [
+    {
+      "source": "IncompleteDu.fs",
+      "category": "positive",
+      "expectedC05PerTarget": 1
+    },
+    {
+      "source": "CompleteDu.fs",
+      "category": "negative",
+      "expectedC05PerTarget": 0
+    },
+    {
+      "source": "WildcardDu.fs",
+      "category": "boundary",
+      "expectedC05PerTarget": 0
+    },
+    {
+      "source": "GuardedDu.fs",
+      "category": "boundary",
+      "expectedC05PerTarget": 1
+    },
+    {
+      "source": "FunctionDu.fs",
+      "category": "positive",
+      "expectedC05PerTarget": 1
+    },
+    {
+      "source": "NestedDu.fs",
+      "category": "positive",
+      "expectedC05PerTarget": 1
+    },
+    {
+      "source": "ListMatch.fs",
+      "category": "positive",
+      "expectedC05PerTarget": 1
+    },
+    {
+      "source": "BoolMatch.fs",
+      "category": "positive",
+      "expectedC05PerTarget": 1
+    },
+    {
+      "source": "IntMatch.fs",
+      "category": "positive",
+      "expectedC05PerTarget": 1
+    },
+    {
+      "source": "EnumMatch.fs",
+      "category": "framework",
+      "expectedC05PerTarget": 1
+    },
+    {
+      "source": "TryWith.fs",
+      "category": "boundary",
+      "expectedC05PerTarget": 1
+    },
+    {
+      "source": "MatchBang.fs",
+      "category": "positive",
+      "expectedC05PerTarget": 1
+    },
+    {
+      "source": "NoWarn.fs",
+      "category": "boundary",
+      "expectedC05PerTarget": 0
+    },
+    {
+      "source": "TextLookalike.fs",
+      "category": "hostile",
+      "expectedC05PerTarget": 0
+    },
+    {
+      "source": "WildcardGuard.fs",
+      "category": "boundary",
+      "expectedC05PerTarget": 1
+    },
+    {
+      "source": "OrPattern.fs",
+      "category": "negative",
+      "expectedC05PerTarget": 0
+    },
+    {
+      "source": "TupleComplete.fs",
+      "category": "negative",
+      "expectedC05PerTarget": 0
+    },
+    {
+      "source": "NullMatch.fs",
+      "category": "framework",
+      "expectedC05PerTarget": 1
+    },
+    {
+      "source": "ActiveComplete.fs",
+      "category": "negative",
+      "expectedC05PerTarget": 0
+    },
+    {
+      "source": "PartialActive.fs",
+      "category": "positive",
+      "expectedC05PerTarget": 1
+    }
+  ],
+  "targets": [
+    "net10.0",
+    "net11.0"
+  ],
+  "scannerRunsPerRoot": 3
+}

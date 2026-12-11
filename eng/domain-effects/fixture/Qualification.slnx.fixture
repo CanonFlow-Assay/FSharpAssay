@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="core/EffectsCore.fsproj" />
+  <Project Path="neutral/EffectsNeutral.fsproj" />
+  <Project Path="shell/EffectsDriver.fsproj" />
+</Solution>

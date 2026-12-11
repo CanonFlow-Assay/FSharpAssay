@@ -1,0 +1,12 @@
+{
+  "targets": ["net10.0", "net11.0"],
+  "scannerRunsPerRoot": 3,
+  "behaviorControlsPerTarget": 27,
+  "cases": [
+    {"source": "ClassLocal.fs", "category": "partial accesses, interpolation, arrays, guards, shadowing, pattern payload and framework properties", "findingLines": [4, 5, 6, 7, 18]},
+    {"source": "Hostile.fs", "category": "lookalike get, predicate, property and source text", "findingLines": [13]},
+    {"source": "Outside.fs", "category": "ordinary observation identity, module arrays and static class-local boundary", "findingLines": [3]},
+    {"source": "Shell.fs", "category": "configured shell scope", "findingLines": []},
+    {"source": "Program.fs", "category": "compiled behavior harness", "findingLines": []}
+  ]
+}

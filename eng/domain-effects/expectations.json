@@ -1,0 +1,17 @@
+{
+  "targets": ["net10.0", "net11.0"],
+  "scannerRunsPerRoot": 3,
+  "behaviorControlsPerTarget": 26,
+  "sources": [
+    {"path": "core/Files.fs", "expected": [[6, "FSA2022"], [6, "FSA-C15"], [7, "FSA2022"], [7, "FSA-C15"], [8, "FSA2022"], [9, "FSA2022"], [9, "FSA-C15"], [11, "FSA2022"], [12, "FSA2022"], [13, "FSA2022"], [16, "FSA2022"], [17, "FSA2022"], [20, "FSA2022"], [24, "FSA2022"], [27, "FSA-C15"]]},
+    {"path": "core/Http.fs", "expected": [[6, "FSA2022"], [7, "FSA2022"], [8, "FSA2022"], [10, "FSA2022"]]},
+    {"path": "core/InMemory.fs", "expected": []},
+    {"path": "core/Names.fs", "expected": []},
+    {"path": "core/Adapter.fs", "expected": []},
+    {"path": "core/Impostors.fs", "expected": []},
+    {"path": "neutral/Ambient.fs", "expected": [[5, "FSA2022"], [5, "FSA-C15"]]},
+    {"path": "neutral/Promoted.fs", "expected": [[5, "FSA2022"], [5, "FSA-C15"]]},
+    {"path": "shell/ShellOverride.fs", "expected": []},
+    {"path": "shell/Program.fs", "expected": []}
+  ]
+}

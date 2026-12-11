@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants>$(DefineConstants);GRAPH_SECOND</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../foundation/GraphFoundation.fsproj" />
+    <Compile Include="../shared/Linked.fs" Link="Linked.fs" />
+    <Compile Include="Runtime.fs" />
+  </ItemGroup>
+</Project>

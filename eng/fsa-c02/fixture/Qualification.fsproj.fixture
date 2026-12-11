@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Partial.fs" />
+    <Compile Include="Recognized.fs" />
+    <Compile Include="OtherPaths.fs" />
+    <Compile Include="Lookalikes.fs" />
+    <Compile Include="Framework.fs" />
+    <Compile Include="OtherOptions.fs" />
+    <Compile Include="Boundary.fs" />
+    <Compile Include="Hostile.fs" />
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+</Project>

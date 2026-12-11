@@ -1,0 +1,9 @@
+{
+  "frozenManifestSha256": "aba959cb9d387ef18cf27f14db2809af52a2d3f46018f6d4154ccadc16800a66",
+  "candidateWithOriginalMismatch": "69900d54701b03e8ef9f2c227ac179ba4b035cdc",
+  "compilerGeneratedDeclaration": "compileOperation",
+  "declarationNotVisitedLines": [247, 314, 413],
+  "frozenMissLines": [413],
+  "observedWithinVisitedDeclarationLines": [667],
+  "reviewState": "producer adjudication submitted for independent review"
+}

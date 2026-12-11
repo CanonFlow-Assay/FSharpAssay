@@ -7,6 +7,8 @@ open FSharp.Analyzers.SDK
 type SkipReason = // EXPECT: FSA-AI11
     | NoTast
     | CompilerErrors
+    | ProjectCompilerErrors of errorNumbers: int list
+    | SourceChanged
     | UnrelatedFile
 
 

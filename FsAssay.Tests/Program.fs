@@ -97,6 +97,21 @@ let write (address: Address) = File.WriteAllText("alias-specimen.txt", address)
 """
             expectViolation "FSA2022" messages
 
+        testCase "FSA-AI10 retains numeric enum conversions and omits named enum constants" <| fun _ ->
+            let source = """module NamedEnums
+open System.Reflection
+type Qualifier = Ready = 17 | Busy = 23
+let flags = BindingFlags.Public ||| BindingFlags.Static
+let named = Qualifier.Ready
+let number = 17
+let explicitConversion = enum<Qualifier> 17
+"""
+            let lines =
+                runFsAssay source
+                |> List.filter (fun finding -> finding.Code = "FSA-AI10")
+                |> List.map (fun finding -> finding.Range.StartLine)
+            Expect.sequenceEqual lines [6; 7] "only the source numeric literals produce magic-number observations"
+
         testCase "Production admission contains exactly the independently exercised rules" <| fun _ ->
             let expected =
                 set [
@@ -241,6 +256,55 @@ let doSomething () =
             let results = runFsAssay sourceCode
             expectViolation "FSA-C02" results
 
+        testCase "FSA-C02: direct option guards protect the same immutable binding" <| fun _ ->
+            let results = runFsAssay """module GuardedOptions
+let get (value: int option) = if Option.isSome value then Option.get value else 0
+let property (value: int option) = if value.IsNone then 0 else value.Value
+"""
+            expectNoViolation "FSA-C02" results
+
+        testCase "FSA-C02: reference-option Value retains its own typed occurrence" <| fun _ ->
+            let results = runFsAssay """module TypedOptions
+let shadow (value: int option) (replacement: int option) =
+    if value.IsSome then
+        let value = replacement
+        value.Value
+    else
+        0
+let framework (value: System.Lazy<int>) = value.Value
+let structOption (value: int voption) = value.Value
+"""
+            let locations =
+                results
+                |> List.choose (fun finding ->
+                    if finding.Code = "FSA-C02" then Some finding.Range.StartLine else None)
+            Expect.equal locations [5] "only the unchecked reference option should be reported"
+
+        testCase "FSA-C02: source-backed instance locals retain guards and report interpolation" <| fun _ ->
+            let results = runFsAssay """module LocalAccess
+type Reader(offset: int) =
+    let read (value: int option) = $"value=%A{value.Value + offset}"
+    let guarded (value: int option) = if value.IsSome then $"value=%A{value.Value + offset}" else "absent"
+    member _.Read value = read value
+    member _.Guarded value = guarded value
+"""
+            let lines = results |> List.choose (fun finding -> if finding.Code = "FSA-C02" then Some finding.Range.StartLine else None)
+            Expect.equal lines [3] "the recovered access must retain the direct presence guard boundary"
+            expectNoViolation "FSA-P02" results
+
+        testCase "FSA-C02: recovered locals distinguish foreign predicates and preserve the ordinary array boundary" <| fun _ ->
+            let results = runFsAssay """module LocalLookalikes
+let ordinaryArray (value: int option) = [| value.Value |]
+let isSome (_: int option) = true
+type Reader(offset: int) =
+    let read (value: int option) = if isSome value then [| value.Value + offset |] else [||]
+    let framework (value: System.Lazy<int>) = value.Value + offset
+    member _.Read value = read value
+    member _.Framework value = framework value
+"""
+            let lines = results |> List.choose (fun finding -> if finding.Code = "FSA-C02" then Some finding.Range.StartLine else None)
+            Expect.equal lines [5] "a foreign guard must not protect a reference option"
+
         testCase "FSA-C05: Incomplete Match triggers C05" <| fun _ ->
             let sourceCode = """
 module BadCode
@@ -250,6 +314,16 @@ let doSomething (x: int option) =
 """
             let results = runFsAssay sourceCode
             expectViolation "FSA-C05" results
+
+        testCase "FSA-C05 names the compiler diagnostic for a list pattern" <| fun _ ->
+            let results = runFsAssay """module MatchBoundaries
+let first (values: int list) =
+    match values with
+    | head :: _ -> head
+"""
+            let observations = results |> List.filter (fun finding -> finding.Code = "FSA-C05")
+            Expect.hasLength observations 1 "FS0025 applies to the list match in this specimen"
+            Expect.equal observations.Head.Message "Incomplete Pattern Match (FS0025)" "the title covers the compiler's pattern forms"
 
         testCase "FSA2022: System.IO usage triggers FSA2022" <| fun _ ->
             let sourceCode = """
@@ -269,6 +343,27 @@ let canonicalBytes () =
 """
             let results = runFsAssay sourceCode
             expectNoViolation "FSA2022" results
+
+        testCase "FSA2022 distinguishes path-backed and memory-backed text adapters" <| fun _ ->
+            let results = runFsAssay """module TextAdapters
+open System.IO
+let openPath (path: string) = new StreamReader(path)
+let openMemory (stream: MemoryStream) = new StreamReader(stream)
+let pathOnly root = Path.Combine(root, "entry")
+"""
+            let lines = results |> List.choose (fun finding -> if finding.Code = "FSA2022" then Some finding.Range.StartLine else None)
+            Expect.equal lines [3] "only the path-backed construction is a known direct sink"
+
+        testCase "Domain effects require the resolved framework identity" <| fun _ ->
+            let results = runFsAssay """namespace System.IO
+type File private () =
+    static member ReadAllText(_path: string, marker: int) = string marker
+module Lookalike =
+    let fake () = File.ReadAllText("ignored", 7)
+    let text = "System.IO.File.ReadAllText"
+"""
+            expectNoViolation "FSA2022" results
+            expectNoViolation "FSA-C15" results
 
         testCase "FSA-AI16 hostile: retail names are not AI operations" <| fun _ ->
             let sourceCode = """
@@ -304,7 +399,26 @@ module ModuleB =
             ]
             let results = runFsAssayMulti sources
             expectViolation "FSA2017" results
-            
+
+        testCase "FSA2017 emits each explicit cyclic vertex once" <| fun _ ->
+            let node name references : Graph.ModuleNode =
+                { Name = name
+                  File = name + ".fs"
+                  Layer = Graph.Unknown
+                  Opens = []
+                  References = references
+                  MakesHttpCall = false
+                  Location = Range.mkRange (name + ".fs") (Position.mkPos 1 0) (Position.mkPos 1 4) }
+            let graph : Graph.ModuleGraph =
+                { Nodes =
+                    [ node "A" ["B"; "B"]; node "B" ["C"]; node "C" ["A"; "A"]
+                      node "Predecessor" ["A"]; node "Self" ["Self"; "Self"]; node "Isolated" [] ]
+                    |> List.map (fun vertex -> vertex.Name, vertex)
+                    |> Map.ofList }
+            let observed = Graph.detectCycles graph |> List.map (fun row -> row.Range.FileName)
+            Expect.sequenceEqual observed ["A.fs"; "B.fs"; "C.fs"; "Self.fs"]
+                "Repeat edges, incoming paths and disconnected vertices must not duplicate cycle findings"
+
         testCase "FSA-SEC08: Broken Access Control triggers FSA-SEC08" <| fun _ ->
             let sourceCode = """
 module BadCode
@@ -419,37 +533,52 @@ let myTest () =
             expectViolation "FSA-TDD03" results
     ]
 
+let private stableRepositoryRoot = Path.GetFullPath(Path.Combine(__SOURCE_DIRECTORY__, ".."))
+
 let private stableRunnerAssembly =
     Path.Combine(
-        __SOURCE_DIRECTORY__,
-        "..",
+        stableRepositoryRoot,
         "FsAssay.Runner",
         "bin",
         "Release",
         "net11.0",
         "FsAssay.Runner.dll")
 
-let runE2EWithArgumentsCapture (projectCode: string) (sourceCode: string) (arguments: string list) =
-    let tmpDir = Path.Combine(Path.GetTempPath(), "FsAssayE2E_" + Guid.NewGuid().ToString())
-    Directory.CreateDirectory(tmpDir) |> ignore
-    File.WriteAllText(Path.Combine(tmpDir, "TestProj.fsproj"), projectCode)
-    if not (String.IsNullOrWhiteSpace(sourceCode)) then
-        File.WriteAllText(Path.Combine(tmpDir, "Library.fs"), sourceCode)
-    
+let private runCliFrom workingDirectory (environment: (string * string) list) (arguments: string list) =
     let pi = new System.Diagnostics.ProcessStartInfo("dotnet")
+    // In-process MSBuild in a parallel test can change the ambient directory.
+    pi.WorkingDirectory <- workingDirectory
     pi.ArgumentList.Add(stableRunnerAssembly)
-    for argument in arguments do pi.ArgumentList.Add(argument)
-    pi.ArgumentList.Add(tmpDir)
+    arguments |> List.iter pi.ArgumentList.Add
     pi.RedirectStandardOutput <- true
     pi.RedirectStandardError <- true
     pi.UseShellExecute <- false
+    // A fixture owns its candidate identity and SDK selection.
+    for name in
+        [ "GITHUB_SHA"; "GITHUB_EVENT_NAME"; "FSASSAY_APPROVED_HEAD_SHA"
+          "FSASSAY_SYNTHETIC_MERGE_SHA"; "FSASSAY_PACKAGE_SHA256"
+          "MSBUILD_EXE_PATH"; "MSBuildExtensionsPath"; "MSBuildSDKsPath"; "DOTNET_MSBUILD_SDK_RESOLVER_CLI_DIR" ] do
+        pi.Environment.Remove(name) |> ignore
+    for name, value in environment do
+        pi.Environment.[name] <- value
     use p = System.Diagnostics.Process.Start(pi)
     let standardOutput = p.StandardOutput.ReadToEndAsync()
     let standardError = p.StandardError.ReadToEndAsync()
     p.WaitForExit()
-    let captured = p.ExitCode, standardOutput.Result, standardError.Result
-    Directory.Delete(tmpDir, true)
-    captured
+    p.ExitCode, standardOutput.Result, standardError.Result
+
+let runCli arguments = runCliFrom stableRepositoryRoot [] arguments
+
+let runE2EWithArgumentsCapture (projectCode: string) (sourceCode: string) (arguments: string list) =
+    let tmpDir = Path.Combine(Path.GetTempPath(), "FsAssayE2E_" + Guid.NewGuid().ToString())
+    Directory.CreateDirectory(tmpDir) |> ignore
+    try
+        File.WriteAllText(Path.Combine(tmpDir, "TestProj.fsproj"), projectCode)
+        if not (String.IsNullOrWhiteSpace(sourceCode)) then
+            File.WriteAllText(Path.Combine(tmpDir, "Library.fs"), sourceCode)
+        runCliFrom tmpDir [] (arguments @ [tmpDir])
+    finally
+        Directory.Delete(tmpDir, true)
 
 let runE2EWithArguments (projectCode: string) (sourceCode: string) (arguments: string list) =
     let exitCode, _, _ = runE2EWithArgumentsCapture projectCode sourceCode arguments
@@ -458,41 +587,16 @@ let runE2EWithArguments (projectCode: string) (sourceCode: string) (arguments: s
 let runE2E (projectCode: string) (sourceCode: string) =
     runE2EWithArguments projectCode sourceCode []
 
-let runCli (arguments: string list) =
-    let pi = new System.Diagnostics.ProcessStartInfo("dotnet")
-    pi.ArgumentList.Add(stableRunnerAssembly)
-    arguments |> List.iter pi.ArgumentList.Add
-    pi.RedirectStandardOutput <- true
-    pi.RedirectStandardError <- true
-    pi.UseShellExecute <- false
-    // A fixture repository has its own candidate identity.
-    for name in
-        [ "GITHUB_SHA"; "GITHUB_EVENT_NAME"; "FSASSAY_APPROVED_HEAD_SHA"
-          "FSASSAY_SYNTHETIC_MERGE_SHA"; "FSASSAY_PACKAGE_SHA256" ] do
-        pi.Environment.Remove(name) |> ignore
-    use p = System.Diagnostics.Process.Start(pi)
-    let standardOutput = p.StandardOutput.ReadToEndAsync()
-    let standardError = p.StandardError.ReadToEndAsync()
-    p.WaitForExit()
-    p.ExitCode, standardOutput.Result, standardError.Result
-
 let runE2EWithPluginPath (pluginPath: string) =
     let tmpDir = Path.Combine(Path.GetTempPath(), "FsAssayPluginE2E_" + Guid.NewGuid().ToString())
     Directory.CreateDirectory(tmpDir) |> ignore
-    let sourcePath = Path.Combine(tmpDir, "Library.fs")
-    File.WriteAllText(sourcePath, "module PluginLoad\nlet value = 1")
-    let pi = new System.Diagnostics.ProcessStartInfo("dotnet")
-    pi.ArgumentList.Add(stableRunnerAssembly)
-    pi.ArgumentList.Add("--plugin")
-    pi.ArgumentList.Add(pluginPath)
-    pi.ArgumentList.Add(sourcePath)
-    pi.RedirectStandardOutput <- true
-    pi.RedirectStandardError <- true
-    pi.UseShellExecute <- false
-    use p = System.Diagnostics.Process.Start(pi)
-    p.WaitForExit()
-    Directory.Delete(tmpDir, true)
-    p.ExitCode
+    try
+        let sourcePath = Path.Combine(tmpDir, "Library.fs")
+        File.WriteAllText(sourcePath, "module PluginLoad\nlet value = 1")
+        let exitCode, _, _ = runCliFrom tmpDir [] ["--plugin"; pluginPath; sourcePath]
+        exitCode
+    finally
+        Directory.Delete(tmpDir, true)
 
 let e2eTests =
     testList "Phase 5 Hardening E2E Fault Injection" [
@@ -501,7 +605,7 @@ let e2eTests =
                 let target = Path.Combine(root, "Broken.slnx")
                 let receipt = Path.Combine(root, "verify.json")
                 File.WriteAllText(target, "<Solution><Project")
-                let exit, output, error = runCli ["verify"; "--out-json"; receipt; target]
+                let exit, output, error = runCliFrom root [] ["verify"; "--out-json"; receipt; target]
                 Expect.equal exit 2 (output + error)
                 use document = JsonDocument.Parse(File.ReadAllBytes(receipt))
                 let raw = document.RootElement
@@ -527,6 +631,7 @@ let e2eTests =
                           "commit"; "--quiet"; "--date=" + authorDate; "-m"; "Add " + filename ]
 
                 git [ "init"; "--quiet" ]
+                git [ "config"; "--local"; "log.showRoot"; "false" ]
                 let implementation = "Invoice [current].fs"
                 let test = "Invoice tests.fs"
                 commit implementation "module InvoiceDomain\nlet value = 1\n" "2001-02-03T04:05:06Z"
@@ -535,15 +640,134 @@ let e2eTests =
 
                 let files = [ implementation; test ] |> List.map (fun file -> Path.Combine(root, file)) |> String.concat ","
                 let receipt = Path.Combine(root, "receipt.json")
-                let exitCode, standardOutput, standardError = runCli [ "check"; "--files"; files; "--out-json"; receipt; root ]
-                Expect.equal exitCode 2 $"standalone fixture has no authority policy. stdout={standardOutput}; stderr={standardError}"
+                let exitCode, standardOutput, standardError =
+                    runCliFrom root
+                        [ "FSASSAY_TRACE_GIT_HISTORY", "1" ]
+                        [ "check"; "--files"; files; "--out-json"; receipt; root ]
+                let diagnostic = $"nested CLI exit {exitCode}\nstdout:\n{standardOutput}\nstderr:\n{standardError}"
+                Expect.equal exitCode 2 $"standalone fixture has no authority policy. {diagnostic}"
                 use document = JsonDocument.Parse(File.ReadAllBytes(receipt))
                 let observations =
                     document.RootElement.GetProperty("findings").EnumerateArray()
                     |> Seq.filter (fun finding -> finding.GetProperty("ruleId").GetString() = "FSA-TDD04")
                     |> Seq.map (fun finding -> finding.GetProperty("path").GetString())
                     |> Seq.toList
-                Expect.equal observations [ "Architecture" ] "history for the literal file produces one project-level finding")
+                Expect.equal observations [ "Architecture" ] $"history for the literal file produces one project-level finding. {diagnostic}"
+
+                let prefix = "FsAssay Git history: "
+                let queries =
+                    standardError.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                    |> Array.choose (fun line ->
+                        if line.StartsWith(prefix, StringComparison.Ordinal) then
+                            use entry = JsonDocument.Parse(line.Substring(prefix.Length))
+                            let file = entry.RootElement.GetProperty("file").GetString() |> Path.GetFileName
+                            let result = entry.RootElement.GetProperty("result")
+                            Some (file, result.GetProperty("ExitCode").GetInt32(), result.GetProperty("TimedOut").GetBoolean(),
+                                  result.GetProperty("Stdout").GetString().Trim(), result.GetProperty("Stderr").GetString())
+                        else None)
+                    |> Array.toList
+                let expectedQueries =
+                    [ implementation, 0, false, "981173106", ""
+                      test, 0, false, "981259506", "" ]
+                Expect.equal queries expectedQueries $"retain both literal Git query results. {diagnostic}")
+
+        testCase "workspace preserves Release and per-target compiler evidence" <| fun _ ->
+            RefreshTests.temporary (fun root ->
+                let write name (contents: string) = File.WriteAllText(Path.Combine(root, name), contents)
+                let linked = Path.Combine("paket-files", "Linked.fs")
+                Directory.CreateDirectory(Path.Combine(root, "paket-files")) |> ignore
+                File.Copy(Path.Combine(__SOURCE_DIRECTORY__, "..", "global.json"), Path.Combine(root, "global.json"))
+                write "NuGet.Config" "<configuration><packageSources><clear /></packageSources></configuration>"
+                write ".fsassayrc" """{"exclude":["**/obj/**","**/bin/**","**/AssemblyAttributes.fs","Excluded.fs"]}"""
+                write "LinkedInputs.targets" """<Project>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)paket-files/Linked.fs" Link="Linked.fs" Paket="True" />
+  </ItemGroup>
+</Project>"""
+                write "Workspace.fsproj" """<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net11.0;net11.0-windows</TargetFrameworks>
+    <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
+  </PropertyGroup>
+  <Import Project="LinkedInputs.targets" />
+  <ItemGroup>
+    <Compile Include="Signature.fsi" />
+    <Compile Include="Signature.fs" />
+    <Compile Include="Excluded.fs" />
+    <Compile Include="WindowsOnly.fs" Condition="'$(TargetFramework)' == 'net11.0-windows'" />
+    <Compile Include="ReleaseOnly.fs" Condition="'$(TargetFramework)' == 'net11.0' And '$(Configuration)' == 'Release'" />
+  </ItemGroup>
+</Project>"""
+                write linked "module Linked\nlet value = [1]\nlet render (name: string) (location: System.Nullable<int>) : string = $\"%s{name}In%A{location}\"\n"
+                write "Signature.fsi" "module Signature\nval value: int list\n"
+                write "Signature.fs" "module Signature\nlet value = Linked.value\n"
+                write "Excluded.fs" "module Excluded\nlet value = 1\n"
+                write "WindowsOnly.fs" "module WindowsOnly\nlet value = Signature.value\n"
+                write "ReleaseOnly.fs" "module ReleaseOnly\nlet value = Signature.value\n"
+
+                let dotnet arguments =
+                    let result = FsAssay.Runner.Processes.run root "dotnet" arguments 30000
+                    Expect.isFalse result.TimedOut "fixture compiler command completed"
+                    Expect.equal result.ExitCode 0 (result.Stdout + result.Stderr)
+
+                dotnet [ "restore"; "Workspace.fsproj"; "--configfile"; "NuGet.Config" ]
+                dotnet [ "build"; "Workspace.fsproj"; "--no-restore"; "-c"; "Release" ]
+                let scan name =
+                    let receipt = Path.Combine(root, name + ".json")
+                    let project = Path.Combine(root, "Workspace.fsproj")
+                    let sarif = Path.Combine(root, name + ".sarif")
+                    let exit, stdout, stderr = runCliFrom root [] [ "check"; "--configuration"; "Release"; "--out-json"; receipt; "--out-sarif"; sarif; project ]
+                    let diagnostic = $"nested CLI exit {exit}\nstdout:\n{stdout}\nstderr:\n{stderr}"
+                    Expect.equal exit 2 diagnostic
+                    use document = JsonDocument.Parse(File.ReadAllBytes receipt)
+                    let raw = document.RootElement
+                    let sources =
+                        raw.GetProperty("sources").EnumerateArray()
+                        |> Seq.map (fun entry ->
+                            entry.GetProperty("path").GetString(),
+                            (entry.GetProperty("disposition").GetString(), entry.GetProperty("reason").GetString()))
+                        |> Map.ofSeq
+                    let projects = raw.GetProperty("projects").GetRawText()
+                    let reasons = raw.GetProperty("reasons").GetRawText()
+                    let model =
+                        FsAssay.Runner.Authority.deserializeAndValidateReceipt (File.ReadAllBytes receipt)
+                        |> Result.defaultWith (String.concat " | " >> failwith)
+                    use sarifDocument = JsonDocument.Parse(File.ReadAllBytes sarif)
+                    let run = sarifDocument.RootElement.GetProperty("runs").[0]
+                    Expect.equal (run.GetProperty("results").GetArrayLength()) model.findings.Length "SARIF and receipt count the same observations"
+                    Expect.stringContains stdout $"Observations: {model.findings.Length}\n" "console uses the receipt count"
+                    sources, model, $"{diagnostic}\nprojects: {projects}\nreasons: {reasons}"
+
+                let scopes, receipt, diagnostic = scan "healthy"
+                for path in [ "paket-files/Linked.fs"; "Signature.fs"; "WindowsOnly.fs"; "ReleaseOnly.fs" ] do
+                    Expect.equal (Map.tryFind path scopes) (Some ("analyzed", "")) $"evaluated source {path}. {diagnostic}"
+                let signatureStatus, signatureReason = scopes.["Signature.fsi"]
+                Expect.equal signatureStatus "compiler-incomplete" "signature coverage must remain explicit"
+                Expect.stringContains signatureReason "implementation-tree analysis is unsupported" "signature limitation"
+                for framework in [ "net11.0"; "net11.0-windows" ] do
+                    let generated = $"obj/Release/{framework}/Workspace.AssemblyInfo.fs"
+                    Expect.equal (scopes.[generated] |> fst) "policy-excluded" "retain the evaluated generated source entry"
+
+                let origins = receipt.sources |> Array.map (fun source -> source.path, source.origin) |> Map.ofArray
+                Expect.equal origins.["paket-files/Linked.fs"] (Some "paket-linked-third-party") "classification uses the evaluated imported Compile metadata"
+                Expect.equal origins.["Excluded.fs"] (Some "first-party") "exclusion does not replace provenance"
+                Expect.equal scopes.["Excluded.fs"] ("policy-excluded", "source matched the locked scan configuration") "excluded source remains visible"
+                Expect.equal origins.["obj/Release/net11.0/Workspace.AssemblyInfo.fs"] (Some "generated") "exclusion does not hide generated provenance"
+                let linkedObservations =
+                    receipt.findings
+                    |> Array.filter (fun finding -> finding.path = "paket-files/Linked.fs" && finding.ruleId = "FSA-TDD02")
+                    |> Array.choose _.observation
+                Expect.sequenceEqual (linkedObservations |> Array.map _.targetFramework) [|"net11.0"; "net11.0-windows"|] "the same legacy row belongs to both evaluated targets"
+                Expect.hasLength (linkedObservations |> Array.distinctBy _.id) 2 "each target retains its own observation identity"
+
+                write linked "module Linked\n#if WINDOWS\nlet value: int list = \"invalid\"\n#else\nlet value = [1]\n#endif\n"
+                let partial, _, diagnostic = scan "one-target-failed"
+                Expect.isTrue (Map.containsKey "paket-files/Linked.fs" partial) $"linked source remains in the receipt. {diagnostic}"
+                let status, reason = partial.["paket-files/Linked.fs"]
+                Expect.equal status "compiler-incomplete" "one successful target cannot cover another target's failure"
+                Expect.stringContains reason "(net11.0-windows)" "the failing target is named")
 
         testCase "CLI consumer contract is stable across the complete M3 catalogue" <| fun _ ->
             let results = [ "help"; "--help"; "-h" ] |> List.map (fun argument -> runCli [ argument ])
@@ -787,4 +1011,18 @@ let getNull () =
 
 [<Tests>]
 let allTests =
-    testList "All Tests" [RefreshTests.tests; tests; ObligationPluginTests.tests; AuthorityTests.tests; e2eTests; perfAndCompTests; aiEcosystemTests; negativeTests]
+    // Keep one compiler-heavy specimen and one integration fixture active at
+    // a time across both Expecto entry points. Test bodies retain their own concurrency.
+    let compiler = testSequencedGroup "compiler specimens"
+    let integration = testSequencedGroup "integration fixtures"
+    testList "All Tests" [
+        integration RefreshTests.tests
+        integration TestAdapterTests.tests
+        compiler tests
+        compiler ObligationPluginTests.tests
+        integration AuthorityTests.tests
+        compiler e2eTests
+        compiler perfAndCompTests
+        compiler aiEcosystemTests
+        compiler negativeTests
+    ]

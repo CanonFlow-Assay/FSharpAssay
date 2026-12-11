@@ -1,0 +1,7 @@
+{
+  "profile": "core",
+  "exclude": [
+    "bin",
+    "obj"
+  ]
+}

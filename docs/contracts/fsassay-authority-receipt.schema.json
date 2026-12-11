@@ -13,7 +13,9 @@
     "reasons": { "type": "array", "items": { "$ref": "#/$defs/reason" } }, "counts": { "$ref": "#/$defs/counts" },
     "projects": { "type": "array", "items": { "$ref": "#/$defs/project" } }, "sources": { "type": "array", "items": { "$ref": "#/$defs/source" } },
     "tests": { "type": "array", "items": { "$ref": "#/$defs/test" } }, "rules": { "type": "array", "items": { "$ref": "#/$defs/rule" } },
-    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } }, "appliedBaselineRecords": { "$ref": "#/$defs/strings" },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+    "scopeSummary": { "type": "array", "items": { "$ref": "#/$defs/scopeCount" } },
+    "appliedBaselineRecords": { "$ref": "#/$defs/strings" },
     "appliedSuppressions": { "type": "array", "maxItems": 0 }, "policyErrors": { "$ref": "#/$defs/strings" }, "evidenceErrors": { "$ref": "#/$defs/strings" },
     "missingEvidence": { "$ref": "#/$defs/strings" }, "toolFailures": { "$ref": "#/$defs/strings" }
   },
@@ -56,15 +58,38 @@
       "type": "object", "additionalProperties": false, "required": ["id", "ruleId", "fingerprint", "relativePath", "symbol", "owner", "rationale", "disposition", "createdOn", "expiresOn", "policyVersion"],
       "properties": { "id": { "type": "string", "minLength": 1 }, "ruleId": { "type": "string", "minLength": 1 }, "fingerprint": { "$ref": "#/$defs/sha64" }, "relativePath": { "$ref": "#/$defs/relativePath" }, "symbol": { "type": "string", "minLength": 1 }, "owner": { "type": "string", "minLength": 1 }, "rationale": { "type": "string", "minLength": 1 }, "disposition": { "enum": ["accepted", "resolved"] }, "createdOn": { "type": "string", "format": "date" }, "expiresOn": { "type": "string" }, "policyVersion": { "const": "fsassay-policy/1.1.0" } }
     },
-    "requiredTestPolicy": { "type": "object", "additionalProperties": false, "required": ["id", "project", "minimumPassed"], "properties": { "id": { "type": "string", "minLength": 1 }, "project": { "$ref": "#/$defs/relativePath" }, "minimumPassed": { "type": "integer", "minimum": 1 } } },
+    "requiredTestPolicy": { "type": "object", "additionalProperties": false, "required": ["id", "project", "minimumPassed"], "properties": { "id": { "type": "string", "minLength": 1 }, "project": { "$ref": "#/$defs/relativePath" }, "minimumPassed": { "type": "integer", "minimum": 1 }, "producer": { "enum": ["mtp-trx", "xunit-v3-xml"] } } },
     "toolchain": { "type": "object", "additionalProperties": false, "required": ["sdkVersion", "runtimeVersion", "fsharpCompilerServiceVersion"], "properties": { "sdkVersion": { "type": "string", "minLength": 1 }, "runtimeVersion": { "type": "string", "minLength": 1 }, "fsharpCompilerServiceVersion": { "type": "string", "minLength": 1 } } },
     "reason": { "type": "object", "additionalProperties": false, "required": ["code", "detail"], "properties": { "code": { "type": "string", "minLength": 1 }, "detail": { "type": "string", "minLength": 1 } } },
     "counts": { "type": "object", "additionalProperties": false, "required": ["projectsDiscovered", "projectsLoaded", "projectsWorkspaceLoaded", "projectsSupported", "projectsFailed", "projectsSkipped", "projectsUnsupported", "eligibleFiles", "analyzedFiles", "compilerIncompleteFiles"], "properties": { "projectsDiscovered": { "$ref": "#/$defs/count" }, "projectsLoaded": { "$ref": "#/$defs/count" }, "projectsWorkspaceLoaded": { "$ref": "#/$defs/count" }, "projectsSupported": { "$ref": "#/$defs/count" }, "projectsFailed": { "$ref": "#/$defs/count" }, "projectsSkipped": { "$ref": "#/$defs/count" }, "projectsUnsupported": { "$ref": "#/$defs/count" }, "eligibleFiles": { "$ref": "#/$defs/count" }, "analyzedFiles": { "$ref": "#/$defs/count" }, "compilerIncompleteFiles": { "$ref": "#/$defs/count" } } },
     "project": { "type": "object", "additionalProperties": false, "required": ["path", "projectClass", "targetFrameworks", "supported", "loaded", "status", "reason"], "properties": { "path": { "$ref": "#/$defs/relativePath" }, "projectClass": { "type": "string", "minLength": 1 }, "targetFrameworks": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }, "supported": { "type": "boolean" }, "loaded": { "type": "boolean" }, "status": { "enum": ["loaded", "failed", "skipped", "unsupported"] }, "reason": { "type": "string" } } },
-    "source": { "type": "object", "additionalProperties": false, "required": ["path", "disposition", "reason"], "properties": { "path": { "$ref": "#/$defs/relativePath" }, "disposition": { "enum": ["analyzed", "compiler-incomplete", "generated-excluded", "policy-excluded"] }, "reason": { "type": "string" } } },
+    "source": { "type": "object", "additionalProperties": false, "required": ["path", "disposition", "reason"], "properties": { "path": { "$ref": "#/$defs/relativePath" }, "disposition": { "enum": ["analyzed", "compiler-incomplete", "generated-excluded", "policy-excluded"] }, "reason": { "type": "string" }, "origin": { "$ref": "#/$defs/sourceOrigin" } } },
     "test": { "type": "object", "additionalProperties": false, "required": ["id", "project", "status", "passed", "failed", "skipped"], "properties": { "id": { "type": "string", "minLength": 1 }, "project": { "$ref": "#/$defs/relativePath" }, "status": { "enum": ["passed", "failed", "notRun", "skipped"] }, "passed": { "$ref": "#/$defs/count" }, "failed": { "$ref": "#/$defs/count" }, "skipped": { "$ref": "#/$defs/count" } } },
     "rule": { "type": "object", "additionalProperties": false, "required": ["ruleId", "authorityClass", "status", "evidenceAvailable", "findingCount"], "properties": { "ruleId": { "type": "string", "minLength": 1 }, "authorityClass": { "$ref": "#/$defs/authorityClass" }, "status": { "enum": ["completed", "incomplete", "unavailable"] }, "evidenceAvailable": { "type": "boolean" }, "findingCount": { "$ref": "#/$defs/count" } } },
-    "finding": { "type": "object", "additionalProperties": false, "required": ["ruleId", "path", "symbol", "line", "column", "message", "fingerprint", "authorityClass"], "properties": { "ruleId": { "type": "string", "minLength": 1 }, "path": { "$ref": "#/$defs/relativePath" }, "symbol": { "type": "string", "minLength": 1 }, "line": { "type": "integer", "minimum": 1 }, "column": { "type": "integer", "minimum": 0 }, "message": { "type": "string", "minLength": 1 }, "fingerprint": { "$ref": "#/$defs/sha64" }, "authorityClass": { "$ref": "#/$defs/authorityClass" } } },
+    "finding": { "type": "object", "additionalProperties": false, "required": ["ruleId", "path", "symbol", "line", "column", "message", "fingerprint", "authorityClass"], "properties": { "ruleId": { "type": "string", "minLength": 1 }, "path": { "$ref": "#/$defs/relativePath" }, "symbol": { "type": "string", "minLength": 1 }, "line": { "type": "integer", "minimum": 1 }, "column": { "type": "integer", "minimum": 0 }, "message": { "type": "string", "minLength": 1 }, "fingerprint": { "$ref": "#/$defs/sha64" }, "authorityClass": { "$ref": "#/$defs/authorityClass" }, "observation": { "$ref": "#/$defs/observation" } } },
+    "sourceOrigin": { "enum": ["first-party", "paket-linked-third-party", "generated", "external", "unattributed"] },
+    "observation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "id", "scope", "project", "targetFramework", "source", "locationSource", "origin", "endLine", "endColumn", "emission"],
+      "properties": {
+        "schemaVersion": { "const": "fsassay-observation/1.0.0" }, "id": { "$ref": "#/$defs/sha64" },
+        "scope": { "enum": ["project-target", "standalone", "workspace-graph"] },
+        "project": { "anyOf": [{ "$ref": "#/$defs/relativePath" }, { "const": "" }] }, "targetFramework": { "type": "string" },
+        "source": { "$ref": "#/$defs/relativePath" }, "locationSource": { "$ref": "#/$defs/relativePath" },
+        "origin": { "$ref": "#/$defs/sourceOrigin" }, "endLine": { "type": "integer", "minimum": 1 },
+        "endColumn": { "$ref": "#/$defs/count" }, "emission": { "$ref": "#/$defs/count" }
+      }
+    },
+    "scopeCount": {
+      "type": "object", "additionalProperties": false,
+      "required": ["origin", "sources", "analyzed", "compilerIncomplete", "generatedExcluded", "policyExcluded", "observations"],
+      "properties": {
+        "origin": { "$ref": "#/$defs/sourceOrigin" }, "sources": { "$ref": "#/$defs/count" },
+        "analyzed": { "$ref": "#/$defs/count" }, "compilerIncomplete": { "$ref": "#/$defs/count" },
+        "generatedExcluded": { "$ref": "#/$defs/count" }, "policyExcluded": { "$ref": "#/$defs/count" },
+        "observations": { "$ref": "#/$defs/count" }
+      }
+    },
     "authorityClass": { "enum": ["blocking", "advisory", "experimental", "prototype", "dummy", "deprecated", "removed", "unclassified"] },
     "exception": { "type": "object", "additionalProperties": false, "required": ["id", "category", "relativePath", "symbol", "owner", "reason", "createdOn", "expiresOn", "shapeClauses"], "properties": { "id": { "type": "string", "minLength": 1 }, "category": { "enum": ["hosting", "serialization", "persistence", "ui", "dependency-injection", "interoperability"] }, "relativePath": { "$ref": "#/$defs/relativePath" }, "symbol": { "type": "string", "minLength": 1 }, "owner": { "type": "string", "minLength": 1 }, "reason": { "type": "string", "minLength": 1 }, "createdOn": { "type": "string", "format": "date" }, "expiresOn": { "type": "string" }, "shapeClauses": { "$ref": "#/$defs/strings" } } }
   }

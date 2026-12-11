@@ -1,6 +1,7 @@
 module FsAssay.Analyzers.Library
 
 open FSharp.Analyzers.SDK
+open FSharp.Compiler.CodeAnalysis
 open FSharp.Compiler.Text
 open FSharp.Compiler.Symbols
 open System
@@ -33,7 +34,7 @@ open FsAssay.Analyzers.Visitor
 [<System.Diagnostics.CodeAnalysis.SuppressMessage("FsAssay", "FSA-S05")>]
 [<System.Diagnostics.CodeAnalysis.SuppressMessage("FsAssay", "FSA-C14")>]
 [<System.Diagnostics.CodeAnalysis.SuppressMessage("FsAssay", "FSA-1301")>]
-let coreAnalyzerWithBoundary (selectors: FsAssay.Analyzers.BoundaryPolicy.Selectors) projectIdentity (ctxParseTree: FSharp.Compiler.Syntax.ParsedInput option) (ctxTypedTree: FSharpImplementationFileContents option) (ctxFileName: string) (ctxSourceText: ISourceText) (ctxDiagnostics: FSharp.Compiler.Diagnostics.FSharpDiagnostic[]) (profile: Profile) =
+let private analyzeWithBoundary isPublicDeclaration (selectors: FsAssay.Analyzers.BoundaryPolicy.Selectors) projectIdentity (ctxParseTree: FSharp.Compiler.Syntax.ParsedInput option) (ctxTypedTree: FSharpImplementationFileContents option) (ctxFileName: string) (ctxSourceText: ISourceText) (ctxDiagnostics: FSharp.Compiler.Diagnostics.FSharpDiagnostic[]) (profile: Profile) =
     async {
         let diagFindings =
             ctxDiagnostics
@@ -46,6 +47,10 @@ let coreAnalyzerWithBoundary (selectors: FsAssay.Analyzers.BoundaryPolicy.Select
             let topLevelSups = [ "PROFILE:" + profile.ToString().ToLowerInvariant() ]
             
             let compExprRanges = AstContext.getCompExprRanges ctxSourceText ctxFileName
+
+            let isAuthoredClassLocal (location: range) name =
+                location.FileName = ctxFileName
+                && (ctxParseTree |> Option.exists (AstContext.isClassLocalFunction location name))
             
             let isTestFile = profile = Profile.Test || topLevelSups |> List.contains "PROFILE:test" || ctxFileName.ToLowerInvariant().Contains("test")
             
@@ -59,7 +64,7 @@ let coreAnalyzerWithBoundary (selectors: FsAssay.Analyzers.BoundaryPolicy.Select
                                 match FsAssay.Analyzers.BoundaryPolicy.classify selectors projectIdentity namespaceIdentity with
                                 | FsAssay.Analyzers.BoundaryPolicy.Scope.Shell -> Some "shell"
                                 | _ -> Some "core"
-                        let (f, p) = analyzeDeclWithBoundary boundary d topLevelSups ctxSourceText compExprRanges isTestFile accP
+                        let (f, p) = analyzeDeclWithSource isAuthoredClassLocal isPublicDeclaration boundary d topLevelSups ctxSourceText compExprRanges isTestFile accP
                         (Set.union accF f, p)
                     ) (Set.empty, false)
                 with _ when ctxDiagnostics |> Array.exists (fun diagnostic -> diagnostic.ErrorNumber = 25) ->
@@ -84,17 +89,45 @@ let coreAnalyzerWithBoundary (selectors: FsAssay.Analyzers.BoundaryPolicy.Select
         | None -> return diagFindings |> List.choose (toViolation ctxSourceText)
     }
 
+let coreAnalyzerWithBoundary selectors projectIdentity parseTree typedTree fileName sourceText diagnostics profile =
+    analyzeWithBoundary (fun _ -> false) selectors projectIdentity parseTree typedTree fileName sourceText diagnostics profile
+
 let coreAnalyzer parseTree typedTree fileName sourceText diagnostics profile =
     coreAnalyzerWithBoundary FsAssay.Analyzers.BoundaryPolicy.empty "" parseTree typedTree fileName sourceText diagnostics profile
 
-let projectAnalyzerWithHistory readAdditions (files: (string * FSharpImplementationFileContents * ISourceText) list) =
+let coreAnalyzerWithCheckResults selectors projectIdentity parseTree typedTree fileName sourceText (checkResults: FSharpCheckFileResults option) profile =
+    // Implementation symbols can report public accessibility for names hidden by an .fsi.
+    let rec publicMembers (entity: FSharpEntity) =
+        seq {
+            if entity.Accessibility.IsPublic then
+                yield! entity.MembersFunctionsAndValues |> Seq.filter (fun value -> value.Accessibility.IsPublic)
+                yield! entity.NestedEntities |> Seq.collect publicMembers
+        }
+
+    let signatureMembers =
+        lazy
+            (checkResults
+             |> Option.filter (fun results -> results.HasFullTypeCheckInfo)
+             |> Option.toList
+             |> Seq.collect (fun results -> results.PartialAssemblySignature.Entities)
+             |> Seq.collect publicMembers
+             |> Seq.toArray)
+
+    let isPublicDeclaration (value: FSharpMemberOrFunctionOrValue) =
+        signatureMembers.Value |> Array.exists (fun memberSymbol -> memberSymbol.IsEffectivelySameAs value)
+
+    let diagnostics = checkResults |> Option.map (fun results -> results.Diagnostics) |> Option.defaultValue [||]
+    analyzeWithBoundary isPublicDeclaration selectors projectIdentity parseTree typedTree fileName sourceText diagnostics profile
+
+let private analyzeProjectWithHistory includeArchitecture readAdditions (files: (string * FSharpImplementationFileContents * ISourceText) list) =
     async {
         let trees = files |> List.map (fun (f, tree, _) -> (f, tree))
         let graph = FsAssay.Analyzers.Graph.buildGraph trees
         
-        let cycleFindings = FsAssay.Analyzers.Graph.detectCycles graph
-        let depthFindings = FsAssay.Analyzers.Graph.calculateDepth graph
-        let layerFindings = FsAssay.Analyzers.Graph.checkLayerViolations graph
+        let architectureFindings =
+            if includeArchitecture then
+                FsAssay.Analyzers.Graph.detectCycles graph @ FsAssay.Analyzers.Graph.checkLayerViolations graph
+            else []
         let ssrfFindings = FsAssay.Analyzers.Graph.checkSSRF graph
         let tddCandidates = FsAssay.Analyzers.Graph.tddCandidates graph
         let additions = readAdditions (FsAssay.Analyzers.Graph.tddHistoryFiles tddCandidates)
@@ -107,12 +140,15 @@ let projectAnalyzerWithHistory readAdditions (files: (string * FSharpImplementat
         )
         let nugetFindings = match fsprojFile with Some proj -> FsAssay.Analyzers.ProjectParser.parseProjectFile proj | None -> []
         
-        let allFindings = cycleFindings @ depthFindings @ layerFindings @ ssrfFindings @ tddFindings
+        let allFindings = architectureFindings @ ssrfFindings @ tddFindings
         
         // Since architectural violations don't have a specific file snippet easily, we just use a dummy source text or the first file's text
         let dummyText = match files with | (_, _, t) :: _ -> t | [] -> FSharp.Compiler.Text.SourceText.ofString ""
         return (allFindings |> List.choose (toViolation dummyText)) @ nugetFindings
     }
+
+let projectAnalyzerWithHistory readAdditions files = analyzeProjectWithHistory true readAdditions files
+let projectAuxiliaryAnalyzerWithHistory readAdditions files = analyzeProjectWithHistory false readAdditions files
 
 let projectAnalyzer files = projectAnalyzerWithHistory (fun _ -> Map.empty) files
 
@@ -134,7 +170,7 @@ let antiPatternAnalyzer : Analyzer<CliContext> =
     fun ctx -> 
         async {
             let parseTree = Some ctx.ParseFileResults.ParseTree
-            let! violations = coreAnalyzer parseTree ctx.TypedTree ctx.FileName ctx.SourceText ctx.CheckFileResults.Diagnostics Core
+            let! violations = coreAnalyzerWithCheckResults FsAssay.Analyzers.BoundaryPolicy.empty "" parseTree ctx.TypedTree ctx.FileName ctx.SourceText (Some ctx.CheckFileResults) Core
             return violations |> List.map toSDKMessage
         }
 
@@ -142,8 +178,7 @@ let antiPatternAnalyzer : Analyzer<CliContext> =
 let antiPatternEditorAnalyzer : Analyzer<EditorContext> =
     fun ctx -> 
         async {
-            let diagnostics = match ctx.CheckFileResults with Some res -> res.Diagnostics | None -> [||]
             let parseTree = Some ctx.ParseFileResults.ParseTree 
-            let! violations = coreAnalyzer parseTree ctx.TypedTree ctx.FileName ctx.SourceText diagnostics Core
+            let! violations = coreAnalyzerWithCheckResults FsAssay.Analyzers.BoundaryPolicy.empty "" parseTree ctx.TypedTree ctx.FileName ctx.SourceText ctx.CheckFileResults Core
             return violations |> List.map toSDKMessage
         }

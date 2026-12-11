@@ -4,6 +4,17 @@ open FSharp.Compiler.Syntax
 open FSharp.Compiler.Text
 
 module AstContext =
+    let internal isClassLocalFunction (location: range) name tree =
+        SyntaxTraversal.Traverse(location.Start, tree,
+            { new SyntaxVisitorBase<bool>() with
+                override _.VisitBinding(path, defaultTraverse, binding) =
+                    match path, binding with
+                    | SyntaxNode.SynMemberDefn(SynMemberDefn.LetBindings _) :: _,
+                      SynBinding(headPat = SynPat.LongIdent(SynLongIdent([identifier], _, _), _, _, arguments, _, _)) ->
+                        Some (identifier.idRange = location && identifier.idText = name && not arguments.Patterns.IsEmpty)
+                    | _ -> defaultTraverse binding })
+        |> Option.defaultValue false
+
     let getCompExprRanges (sourceText: ISourceText) (fileName: string) =
         let mutable ranges = []
         let text = sourceText.ToString()

@@ -1,0 +1,19 @@
+{
+  "profile": "shell",
+  "exclude": [
+    "bin",
+    "obj"
+  ],
+  "coreProjects": [
+    "consumer/GraphConsumer.fsproj"
+  ],
+  "shellProjects": [
+    "driver/GraphDriver.fsproj"
+  ],
+  "coreNamespaces": [
+    "GraphQualification.Domain.Force"
+  ],
+  "shellNamespaces": [
+    "GraphQualification.Domain.Adapter"
+  ]
+}

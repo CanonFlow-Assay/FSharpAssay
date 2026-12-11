@@ -1,0 +1,83 @@
+{
+  "schema": "fsassay-wp5-baseline/1",
+  "integrationCommit": "242641af4a8f6e7701de0e9af630ffa3a07d8099",
+  "integrationTree": "cea7cdaa1110efefc31097436d1dcb52faba7896",
+  "referenceProducer": "f0b9167f73861f8b12194eff4986409b04612157",
+  "referenceNupkgSha256": "9f9b64a43e935e0c442995eacc88bd8e3291ca674f371e1fa0aa4c6f43fc89c9",
+  "toolchain": {
+    "producerSdk": "11.0.100",
+    "runtime": "11.0.0",
+    "swaggerSdk": "10.0.301",
+    "fcs": "43.13.404.0",
+    "python": "3.14.7"
+  },
+  "settings": {
+    "sampleSeconds": 0.125,
+    "maxWorkers": 2,
+    "maxJobSeconds": 240,
+    "aggregateRssWatchdogKiB": 6291456,
+    "cancelAfterSeconds": 1.5
+  },
+  "workloads": {
+    "architecture": {
+      "sourceCommit": "66f25f226e0c4a77bc4e954f1505e506c0402684",
+      "sourceTree": "38001d1c55f0bdf50e0bf5bbe7564ff682e1cba8",
+      "scope": "Qualification.slnx",
+      "expectedAnalyzed": 8,
+      "expectedEligible": 8,
+      "expectedExit": 2,
+      "outcome": "Inconclusive",
+      "configuration": "Release",
+      "inputSha256": {
+        ".fsassayrc": "27fc0cc289164a1a4317b5f87e365af9a572b75723ecda963b0a3bea45b0a807",
+        "fsassay-policy.lock.json": "5c3ddfd39aff9fd37aa694daadf2181fee603dffe02d879de94144b81aa8f6ce",
+        "global.json": "556626ce7b80caffbf84df58145d4776ccc165ffc04d11c37fa39e54f910c1b3",
+        "Qualification.slnx": "a668cc2a18df34b3c10ad1e316a88766a0882f5ffc3276d4855d383d09ad1d8d"
+      },
+      "priorJsonSha256": "4492b64965f028aef99720a924e7d797cf9497193c63d6c55b6428ca5261dd2f",
+      "priorSarifSha256": "b9dd77e877d8335b618df623ebb0607e1586fe0fcde284b1b5c411c8e50bbb63",
+      "serialRoots": 2,
+      "parallelPairs": 2
+    },
+    "swagger": {
+      "sourceCommit": "caabeaf80f977918b6f623775d79d5e850d8577c",
+      "sourceTree": "830b092f7b1819fbe9436c9ddc127f3dfef7b077",
+      "scope": "SwaggerProvider.sln",
+      "expectedAnalyzed": 39,
+      "expectedEligible": 40,
+      "expectedExit": 2,
+      "outcome": "Inconclusive",
+      "configuration": "Release",
+      "inputSha256": {
+        ".fsassayrc": "1eefe14ecb9666a33d1d5a61604797a49c82f0a82e3d867fa83182f7bf06dfe7",
+        "fsassay-policy.lock.json": "6ad3d7d524e5d47b54b84da4a9242ac5ac12002e09d54c9210753915f8e5fc82",
+        "global.json": "140f73e9b8269ae132c8f30ce5597e063ae0e91a63d9071f1fcd69957c6f2ba6",
+        "SwaggerProvider.sln": "2cd070d3218039ee0f990fd540c540b2bef7e4e43b87c9c0a7110813304ce8fa"
+      },
+      "priorJsonSha256": "5e6b582272b7c952a1e573fe0b3cc06541ba60942bde7a40cc05b5adb7d22fb7",
+      "priorSarifSha256": "219a25d648f27d5d5078e0840baaac956b3d1a579bf3ade5f5eb14d518d412f0",
+      "serialRoots": 2,
+      "parallelPairs": 2
+    }
+  },
+  "synthetic": {
+    "projects": 10,
+    "filesPerProject": 101,
+    "targetFramework": "net11.0",
+    "serialRoots": 1,
+    "parallelPairs": 0
+  },
+  "reliability": {
+    "fullSerialRuns": 2,
+    "fullParallelRuns": 2,
+    "targetedSerialRuns": 1,
+    "targetedParallelPairs": 2,
+    "expectedStableTests": 150,
+    "wp0ArtifactSha256": {
+      "receipt.json": "7f5cf21a37f1bedd995c60fcc238bd9db970cd905569700911bf9a4d965083d3",
+      "results.sarif": "b3ac4497fae86dc5d4576f32af481accd9dee339dea8fe1e09ff3ea3c0095254",
+      "test-evidence/0/results.trx": "cfa0818d8fe713af949644c698d24038685d0b35898014b0db87a3fbf52a2f30",
+      "commands.jsonl": "e65119dc2df77d46bae5ce79ae5e9885e611491b41e877f05be555dc49710d06"
+    }
+  }
+}

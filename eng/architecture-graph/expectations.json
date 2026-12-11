@@ -1,0 +1,574 @@
+{
+  "targets": [
+    "net10.0",
+    "net11.0"
+  ],
+  "sources": [
+    "consumer/Edges.fs",
+    "consumer/Runtime.fs",
+    "consumer/Topology.fs",
+    "driver/Program.fs",
+    "driver/Shell.fs",
+    "foundation/Layers.fs",
+    "linked/Runtime.fs",
+    "shared/Linked.fs"
+  ],
+  "projectPaths": [
+    "consumer/GraphConsumer.fsproj",
+    "driver/GraphDriver.fsproj",
+    "foundation/GraphFoundation.fsproj",
+    "linked/GraphLinked.fsproj"
+  ],
+  "scannerRunsPerRoot": 3,
+  "behaviorControlsPerTarget": 25,
+  "cases": [
+    {
+      "case": "DomainToTwoStores",
+      "path": "consumer/Edges.fs",
+      "line": 3,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {
+        "FSA-ARCH01": 2,
+        "FSA-ARCH02": 2
+      }
+    },
+    {
+      "case": "DomainToTwoStores",
+      "path": "consumer/Edges.fs",
+      "line": 3,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {
+        "FSA-ARCH01": 2,
+        "FSA-ARCH02": 2
+      }
+    },
+    {
+      "case": "TargetLookalike",
+      "path": "consumer/Edges.fs",
+      "line": 9,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {}
+    },
+    {
+      "case": "TargetLookalike",
+      "path": "consumer/Edges.fs",
+      "line": 9,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {}
+    },
+    {
+      "case": "SourceTextDecoy",
+      "path": "consumer/Edges.fs",
+      "line": 12,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {}
+    },
+    {
+      "case": "SourceTextDecoy",
+      "path": "consumer/Edges.fs",
+      "line": 12,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {}
+    },
+    {
+      "case": "ShellNamespace",
+      "path": "consumer/Edges.fs",
+      "line": 16,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {
+        "FSA-ARCH01": 1,
+        "FSA-ARCH02": 1
+      }
+    },
+    {
+      "case": "ShellNamespace",
+      "path": "consumer/Edges.fs",
+      "line": 16,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {
+        "FSA-ARCH01": 1,
+        "FSA-ARCH02": 1
+      }
+    },
+    {
+      "case": "InfrastructureToApi",
+      "path": "consumer/Edges.fs",
+      "line": 21,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {
+        "FSA-ARCH02": 1
+      }
+    },
+    {
+      "case": "InfrastructureToApi",
+      "path": "consumer/Edges.fs",
+      "line": 21,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {
+        "FSA-ARCH02": 1
+      }
+    },
+    {
+      "case": "InfrastructureToDomain",
+      "path": "consumer/Edges.fs",
+      "line": 24,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {}
+    },
+    {
+      "case": "InfrastructureToDomain",
+      "path": "consumer/Edges.fs",
+      "line": 24,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {}
+    },
+    {
+      "case": "ServiceToDomain",
+      "path": "consumer/Edges.fs",
+      "line": 29,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {}
+    },
+    {
+      "case": "ServiceToDomain",
+      "path": "consumer/Edges.fs",
+      "line": 29,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {}
+    },
+    {
+      "case": "ServiceToApi",
+      "path": "consumer/Edges.fs",
+      "line": 32,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {
+        "FSA-ARCH02": 1
+      }
+    },
+    {
+      "case": "ServiceToApi",
+      "path": "consumer/Edges.fs",
+      "line": 32,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {
+        "FSA-ARCH02": 1
+      }
+    },
+    {
+      "case": "ApiToInfrastructure",
+      "path": "consumer/Edges.fs",
+      "line": 37,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {}
+    },
+    {
+      "case": "ApiToInfrastructure",
+      "path": "consumer/Edges.fs",
+      "line": 37,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {}
+    },
+    {
+      "case": "ApiToOndc",
+      "path": "consumer/Edges.fs",
+      "line": 40,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {
+        "FSA-ARCH02": 1
+      }
+    },
+    {
+      "case": "ApiToOndc",
+      "path": "consumer/Edges.fs",
+      "line": 40,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {
+        "FSA-ARCH02": 1
+      }
+    },
+    {
+      "case": "SourceLookalike",
+      "path": "consumer/Edges.fs",
+      "line": 45,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {}
+    },
+    {
+      "case": "SourceLookalike",
+      "path": "consumer/Edges.fs",
+      "line": 45,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {}
+    },
+    {
+      "case": "PrefixCycleA",
+      "path": "consumer/Topology.fs",
+      "line": 3,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {
+        "FSA2017": 1
+      }
+    },
+    {
+      "case": "PrefixCycleA",
+      "path": "consumer/Topology.fs",
+      "line": 3,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {
+        "FSA2017": 1
+      }
+    },
+    {
+      "case": "PrefixCycleB",
+      "path": "consumer/Topology.fs",
+      "line": 7,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {
+        "FSA2017": 1
+      }
+    },
+    {
+      "case": "PrefixCycleB",
+      "path": "consumer/Topology.fs",
+      "line": 7,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {
+        "FSA2017": 1
+      }
+    },
+    {
+      "case": "BranchingCycleA",
+      "path": "consumer/Topology.fs",
+      "line": 11,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {
+        "FSA2017": 1
+      }
+    },
+    {
+      "case": "BranchingCycleA",
+      "path": "consumer/Topology.fs",
+      "line": 11,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {
+        "FSA2017": 1
+      }
+    },
+    {
+      "case": "BranchingCycleB",
+      "path": "consumer/Topology.fs",
+      "line": 15,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {
+        "FSA2017": 1
+      }
+    },
+    {
+      "case": "BranchingCycleB",
+      "path": "consumer/Topology.fs",
+      "line": 15,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {
+        "FSA2017": 1
+      }
+    },
+    {
+      "case": "BranchingCycleC",
+      "path": "consumer/Topology.fs",
+      "line": 19,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {
+        "FSA2017": 1
+      }
+    },
+    {
+      "case": "BranchingCycleC",
+      "path": "consumer/Topology.fs",
+      "line": 19,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {
+        "FSA2017": 1
+      }
+    },
+    {
+      "case": "TailIntoCycle",
+      "path": "consumer/Topology.fs",
+      "line": 23,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {}
+    },
+    {
+      "case": "TailIntoCycle",
+      "path": "consumer/Topology.fs",
+      "line": 23,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {}
+    },
+    {
+      "case": "LocalSelfReference",
+      "path": "consumer/Topology.fs",
+      "line": 26,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {}
+    },
+    {
+      "case": "LocalSelfReference",
+      "path": "consumer/Topology.fs",
+      "line": 26,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {}
+    },
+    {
+      "case": "Disconnected",
+      "path": "consumer/Topology.fs",
+      "line": 29,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {}
+    },
+    {
+      "case": "Disconnected",
+      "path": "consumer/Topology.fs",
+      "line": 29,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {}
+    },
+    {
+      "case": "TargetSeparatedA",
+      "path": "consumer/Topology.fs",
+      "line": 32,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {}
+    },
+    {
+      "case": "TargetSeparatedA",
+      "path": "consumer/Topology.fs",
+      "line": 32,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {}
+    },
+    {
+      "case": "TargetSeparatedB",
+      "path": "consumer/Topology.fs",
+      "line": 39,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {}
+    },
+    {
+      "case": "TargetSeparatedB",
+      "path": "consumer/Topology.fs",
+      "line": 39,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {}
+    },
+    {
+      "case": "AcyclicLeaf",
+      "path": "consumer/Topology.fs",
+      "line": 46,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {}
+    },
+    {
+      "case": "AcyclicLeaf",
+      "path": "consumer/Topology.fs",
+      "line": 46,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {}
+    },
+    {
+      "case": "AcyclicFirstBranch",
+      "path": "consumer/Topology.fs",
+      "line": 49,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {}
+    },
+    {
+      "case": "AcyclicFirstBranch",
+      "path": "consumer/Topology.fs",
+      "line": 49,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {}
+    },
+    {
+      "case": "AcyclicSecondBranch",
+      "path": "consumer/Topology.fs",
+      "line": 52,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {}
+    },
+    {
+      "case": "AcyclicSecondBranch",
+      "path": "consumer/Topology.fs",
+      "line": 52,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {}
+    },
+    {
+      "case": "AcyclicDiamond",
+      "path": "consumer/Topology.fs",
+      "line": 55,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {}
+    },
+    {
+      "case": "AcyclicDiamond",
+      "path": "consumer/Topology.fs",
+      "line": 55,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {}
+    },
+    {
+      "case": "ShellProject",
+      "path": "driver/Shell.fs",
+      "line": 1,
+      "project": "driver/GraphDriver.fsproj",
+      "target": "net10.0",
+      "counts": {
+        "FSA-ARCH01": 1,
+        "FSA-ARCH02": 1
+      }
+    },
+    {
+      "case": "ShellProject",
+      "path": "driver/Shell.fs",
+      "line": 1,
+      "project": "driver/GraphDriver.fsproj",
+      "target": "net11.0",
+      "counts": {
+        "FSA-ARCH01": 1,
+        "FSA-ARCH02": 1
+      }
+    },
+    {
+      "case": "SharedAllScopes",
+      "path": "shared/Linked.fs",
+      "line": 3,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {
+        "FSA-ARCH01": 1,
+        "FSA-ARCH02": 1
+      }
+    },
+    {
+      "case": "SharedAllScopes",
+      "path": "shared/Linked.fs",
+      "line": 3,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {
+        "FSA-ARCH01": 1,
+        "FSA-ARCH02": 1
+      }
+    },
+    {
+      "case": "SharedAllScopes",
+      "path": "shared/Linked.fs",
+      "line": 3,
+      "project": "linked/GraphLinked.fsproj",
+      "target": "net10.0",
+      "counts": {
+        "FSA-ARCH01": 1,
+        "FSA-ARCH02": 1
+      }
+    },
+    {
+      "case": "SharedAllScopes",
+      "path": "shared/Linked.fs",
+      "line": 3,
+      "project": "linked/GraphLinked.fsproj",
+      "target": "net11.0",
+      "counts": {
+        "FSA-ARCH01": 1,
+        "FSA-ARCH02": 1
+      }
+    },
+    {
+      "case": "SharedConditionalScopes",
+      "path": "shared/Linked.fs",
+      "line": 6,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net10.0",
+      "counts": {
+        "FSA-ARCH01": 1,
+        "FSA-ARCH02": 1
+      }
+    },
+    {
+      "case": "SharedConditionalScopes",
+      "path": "shared/Linked.fs",
+      "line": 6,
+      "project": "consumer/GraphConsumer.fsproj",
+      "target": "net11.0",
+      "counts": {}
+    },
+    {
+      "case": "SharedConditionalScopes",
+      "path": "shared/Linked.fs",
+      "line": 6,
+      "project": "linked/GraphLinked.fsproj",
+      "target": "net10.0",
+      "counts": {}
+    },
+    {
+      "case": "SharedConditionalScopes",
+      "path": "shared/Linked.fs",
+      "line": 6,
+      "project": "linked/GraphLinked.fsproj",
+      "target": "net11.0",
+      "counts": {
+        "FSA-ARCH01": 1,
+        "FSA-ARCH02": 1
+      }
+    }
+  ]
+}

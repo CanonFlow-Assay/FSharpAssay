@@ -1,0 +1,15 @@
+{
+  "repository": "SwaggerProvider",
+  "commit": "caabeaf80f977918b6f623775d79d5e850d8577c",
+  "source": "src/SwaggerProvider.DesignTime/OperationCompiler.fs",
+  "project": "src/SwaggerProvider.DesignTime/SwaggerProvider.DesignTime.fsproj",
+  "targets": ["net10.0", "netstandard2.0"],
+  "applicationPolicy": "shell",
+  "characterizationProfile": "core",
+  "cases": [
+    {"line": 247, "column": 30, "finding": false, "reason": "Reference-option member guard on the same immutable receiver."},
+    {"line": 314, "column": 22, "finding": false, "reason": "Key/value pair member used to inspect content."},
+    {"line": 413, "column": 120, "finding": true, "reason": "Mutable option inside a match arm. Presence inferred from match arms is outside the rule."},
+    {"line": 667, "column": 23, "finding": true, "reason": "Local initialized to Some. Initializer inference is outside the rule."}
+  ]
+}

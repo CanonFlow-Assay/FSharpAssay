@@ -1,0 +1,8 @@
+{
+  "profile": "shell",
+  "exclude": ["bin", "obj"],
+  "coreProjects": ["core/MutableCore.fsproj"],
+  "shellProjects": ["shell/MutableDriver.fsproj"],
+  "coreNamespaces": ["MutableQualification.Promoted"],
+  "shellNamespaces": ["MutableQualification.Adapter"]
+}

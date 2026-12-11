@@ -31,12 +31,12 @@ let extractSuppressions (attrs: seq<FSharpAttribute>) =
 let isSuppressed sups code =
     sups |> List.contains code ||
     (sups |> List.contains "PROFILE:interop" && (code = "FSA-C01" || code = "FSA-C16")) ||
-    (sups |> List.contains "PROFILE:shell" && (code = "FSA-ML01" || code = "FSA-B01" || code = "FSA-C14" || code = "FSA-1301" || code = "FSA-1402" || code = "FSA-C15" || code = "FSA-C16")) ||
+    (sups |> List.contains "PROFILE:shell" && (code = "FSA-ML01" || code = "FSA-B01" || code = "FSA-C14" || code = "FSA-1301" || code = "FSA-1402" || code = "FSA-C15" || code = "FSA-C16" || code = "FSA2022")) ||
     (sups |> List.contains "PROFILE:oracle" && (code = "FSA-1301" || code = "FSA-C15")) ||
     (sups |> List.contains "PROFILE:cli" && (code = "FSA-1402" || code = "FSA-C15")) ||
     (sups |> List.contains "PROFILE:test" && (code = "FSA-C06" || code = "FSA-F04" || code = "FSA-C01")) ||
     (sups |> List.contains "PROFILE:etl" && (code = "FSA-C10" || code = "FSA-B01" || code = "FSA-C16")) ||
     (sups |> List.contains "PROFILE:script" && (code = "FSA-E01" || code = "FSA-C15")) ||
-    (not (sups |> List.contains "PROFILE:core") && code = "FSA-C02")
+    (not (sups |> List.contains "PROFILE:core") && (code = "FSA-C02" || code = "FSA-C15" || code = "FSA2022"))
 
 

@@ -14,23 +14,28 @@ module Orchestrator =
     
     let checker = FSharpChecker.Create(keepAssemblyContents = true)
     
-    let evaluateFileWithBoundary selectors projectIdentity (options: FSharpProjectOptions) (file: string) (profile: Profile) (plugins: Analyzer<CliContext> list) = async {
+    let createProjectChecker () = FSharpChecker.Create(keepAssemblyContents = true)
+
+    let private sourceUnchanged file source =
+        try File.ReadAllText(file) = source
+        with
+        | :? IOException
+        | :? System.UnauthorizedAccessException -> false
+
+    let evaluateProjectFileWithBoundary (projectChecker: FSharpChecker) selectors projectIdentity (options: FSharpProjectOptions) (file: string) (profile: Profile) (plugins: Analyzer<CliContext> list) = async {
         if not (File.Exists(file)) then return Skipped UnrelatedFile // EXPECT: FSA2022
         else
             let source = File.ReadAllText(file) // EXPECT: FSA2022 // EXPECT: FSA-F08 // EXPECT: FSA-C15
             let sourceText = SourceText.ofString source
-            
-            let! (parseResults, checkAnswer) = checker.ParseAndCheckFileInProject(file, 1, sourceText, options)
-            
-            match checkAnswer with
-            | FSharpCheckFileAnswer.Aborted -> 
-                return Failed (AnalyzerException "FSharpCheckFileAnswer.Aborted")
-            | FSharpCheckFileAnswer.Succeeded(checkResults) ->
-                let hasErrors = 
-                    (parseResults.Diagnostics |> Array.exists (fun d -> d.Severity = FSharpDiagnosticSeverity.Error)) ||
-                    (checkResults.Diagnostics |> Array.exists (fun d -> d.Severity = FSharpDiagnosticSeverity.Error))
+            // Project files use FCS's background builder and the evaluated project context.
+            let! parseResults, checkResults = projectChecker.GetBackgroundCheckResultsForFileInProject(file, options)
+            if not (sourceUnchanged file source) then return Skipped SourceChanged
+            else
+                let errors =
+                    Array.append parseResults.Diagnostics checkResults.Diagnostics
+                    |> Array.filter (fun diagnostic -> diagnostic.Severity = FSharpDiagnosticSeverity.Error)
 
-                if not hasErrors && checkResults.HasFullTypeCheckInfo && checkResults.ImplementationFile.IsSome then
+                if Array.isEmpty errors && checkResults.HasFullTypeCheckInfo && checkResults.ImplementationFile.IsSome then
                     let context : CliContext = {
                         FileName = file
                         SourceText = sourceText
@@ -44,7 +49,7 @@ module Orchestrator =
                     
                     try
                         let parseTree = Some context.ParseFileResults.ParseTree
-                        let! violations = Library.coreAnalyzerWithBoundary selectors projectIdentity parseTree context.TypedTree context.FileName context.SourceText context.CheckFileResults.Diagnostics profile
+                        let! violations = Library.coreAnalyzerWithCheckResults selectors projectIdentity parseTree context.TypedTree context.FileName context.SourceText (Some checkResults) profile
                         
                         let mutable pluginViolations = []
                         for plugin in plugins do
@@ -67,9 +72,15 @@ module Orchestrator =
                         return Completed (violations @ pluginViolations, context.TypedTree, context.SourceText)
                     with e ->
                         return Failed (AnalyzerException e.Message)
-                else
+                elif Array.isEmpty errors then
                     return Skipped CompilerErrors
+                else
+                    let numbers = errors |> Array.map _.ErrorNumber |> Array.distinct |> Array.sort |> Array.toList
+                    return Skipped (ProjectCompilerErrors numbers)
     }
+
+    let evaluateFileWithBoundary selectors projectIdentity options file profile plugins =
+        evaluateProjectFileWithBoundary (createProjectChecker ()) selectors projectIdentity options file profile plugins
 
     let evaluateFileWithProfile options file profile plugins = evaluateFileWithBoundary BoundaryPolicy.empty "" options file profile plugins
     let evaluateFile options file = evaluateFileWithProfile options file Core []
@@ -123,7 +134,7 @@ module Orchestrator =
                     }
                     try
                         let parseTree = Some context.ParseFileResults.ParseTree
-                        let! violations = Library.coreAnalyzerWithBoundary selectors projectIdentity parseTree context.TypedTree context.FileName context.SourceText context.CheckFileResults.Diagnostics profile
+                        let! violations = Library.coreAnalyzerWithCheckResults selectors projectIdentity parseTree context.TypedTree context.FileName context.SourceText (Some checkResults) profile
                         
                         let mutable pluginViolations = []
                         for plugin in plugins do
@@ -167,10 +178,14 @@ module Orchestrator =
             else
                 optionsList |> List.collect (fun opts -> opts.SourceFiles |> Array.map (fun f -> (f, Some opts)) |> Array.toList)
         
+        let projectChecker = createProjectChecker ()
         let mutable results = []
         for (f, o) in files do
             if f.EndsWith(".fs") && not (f.Contains("AssemblyAttributes.fs") || f.Contains("AssemblyInfo.fs")) then
-                let! verdict = match o with Some opt -> evaluateFileWithProfile opt f Core [] | None -> evaluateSingleFileWithProfile f Core []
+                let! verdict =
+                    match o with
+                    | Some options -> evaluateProjectFileWithBoundary projectChecker BoundaryPolicy.empty "" options f Core []
+                    | None -> evaluateSingleFileWithProfile f Core []
                 results <- verdict :: results // EXPECT: FSA-F04 // EXPECT: FSA-C10
         return results |> List.rev
     }

@@ -2,6 +2,7 @@ namespace FsAssay.Runner
 
 open System
 open System.IO
+open System.Security.Cryptography
 open System.Text.Json
 
 /// Adapter to the existing SecurityAssay protocol. It never creates an engine/security Pass.
@@ -29,6 +30,45 @@ module SecurityEvidence =
             | _ -> "an explicit UTC evaluation time ending in Z is required"
             if String.IsNullOrEmpty request.engineSha256 || request.engineSha256.Length <> 64 then "pin the exact SecurityAssay DLL hash"
         ]
+
+    let private exitCode = function
+        | "Pass" -> ExitCodes.Success
+        | "Fail" -> ExitCodes.BlockingFinding
+        | "Inconclusive" -> ExitCodes.RequiredEvidenceMissing
+        | "ToolFailure" -> ExitCodes.ToolFailure
+        | _ -> invalidOp "unknown security verdict"
+
+    let assessReceipt (receipt: JsonElement) =
+        let verdict = receipt.GetProperty("verdict").GetString()
+        let tools = receipt.GetProperty("tools")
+        let completed =
+            tools.EnumerateArray()
+            |> Seq.filter (fun tool -> tool.GetProperty("state").GetString() = "Completed")
+            |> Seq.map (fun tool -> tool.GetProperty("tool").GetString())
+            |> Set.ofSeq
+        if verdict = "Pass" &&
+           (receipt.GetProperty("inputs").GetArrayLength() = 0 ||
+            receipt.GetProperty("missingEvidence").GetArrayLength() <> 0 ||
+            receipt.GetProperty("toolFailures").GetArrayLength() <> 0 ||
+            tools.GetArrayLength() <> 3 ||
+            completed <> set ["gitleaks"; "syft"; "grype"]) then
+            Error "SecurityAssay Pass contradicts incomplete scanner evidence"
+        else
+            let blockingFindingIds =
+                receipt.GetProperty("findings").EnumerateArray()
+                |> Seq.filter (fun finding ->
+                    let severity = finding.GetProperty("severity").GetString()
+                    String.Equals(severity, "High", StringComparison.OrdinalIgnoreCase) ||
+                    String.Equals(severity, "Critical", StringComparison.OrdinalIgnoreCase))
+                |> Seq.map (fun finding -> finding.GetProperty("id").GetString())
+                |> Seq.distinct
+                |> Seq.sort
+                |> Seq.toArray
+            let outcome =
+                if Array.isEmpty blockingFindingIds || verdict = "ToolFailure" then verdict
+                else "Fail"
+            Ok {| outcome = outcome; blockingFindingIds = blockingFindingIds |}
+
     let run requestPath output =
         try
             let requestPath, output = Path.GetFullPath requestPath, Path.GetFullPath output
@@ -48,19 +88,33 @@ module SecurityEvidence =
             File.WriteAllText(Path.Combine(output,"adapter.stderr.log"),result.Stderr)
             if result.TimedOut then invalidOp "SecurityAssay execution timed out"
             let receiptPath = Path.Combine(output,"receipt.json")
-            use receipt = JsonDocument.Parse(File.ReadAllBytes receiptPath)
+            let receiptBytes = File.ReadAllBytes receiptPath
+            let receiptHash = SHA256.HashData receiptBytes |> Convert.ToHexStringLower
+            use receipt = JsonDocument.Parse receiptBytes
             let verdict = receipt.RootElement.GetProperty("verdict").GetString()
-            let expectedExit = match verdict with "Pass" -> 0 | "Fail" -> 1 | "Inconclusive" -> 2 | "ToolFailure" -> 3 | _ -> invalidOp "unknown security verdict"
-            if result.ExitCode <> expectedExit then invalidOp "security process exit and receipt disagree"
+            if result.ExitCode <> exitCode verdict then invalidOp "security process exit and receipt disagree"
             let review = Processes.run request.sourceRoot request.dotnet [request.engine;"advise";receiptPath;request.sourceRoot;request.manifest;request.policy;request.toolchain;request.catalog;request.asOf;"0"] 120000
+            File.WriteAllText(Path.Combine(output,"adapter.inspection.stdout.log"),review.Stdout)
+            File.WriteAllText(Path.Combine(output,"adapter.inspection.stderr.log"),review.Stderr)
             if review.TimedOut || review.ExitCode <> 0 then invalidOp "SecurityAssay receipt inspection failed"
             use inspection = JsonDocument.Parse review.Stdout
             let inspectionRoot = inspection.RootElement
             if inspectionRoot.GetProperty("originalVerdict").GetString() <> verdict || inspectionRoot.GetProperty("contextGaps").GetArrayLength() > 0 then invalidOp "security receipt inspection found missing, changed or stale context"
+            if inspectionRoot.GetProperty("receiptSha256").GetString() <> receiptHash || Assessment.fileHash receiptPath <> receiptHash then
+                invalidOp "security receipt inspection does not bind the scanned receipt bytes"
             if bindings |> List.exists (fun (path, hash) -> Assessment.fileHash path <> hash) then invalidOp "security producer or request inputs changed during execution"
-            let envelope = {|schema = "fsharp-security-assessment/0.1";originalVerdict = verdict;receiptSha256 = Assessment.fileHash receiptPath;receipt = receipt.RootElement.Clone();inspection = inspectionRoot.Clone();fsassayAuthority = "unchanged; security evidence is independent"|}
+            let decision = assessReceipt receipt.RootElement |> Result.defaultWith invalidOp
+            let envelope = {|
+                schema = "fsharp-security-assessment/0.1"
+                originalVerdict = verdict
+                securityDecision = decision
+                receiptSha256 = receiptHash
+                receipt = receipt.RootElement.Clone()
+                inspection = inspectionRoot.Clone()
+                fsassayAuthority = "unchanged; security evidence is independent"
+            |}
             match Output.publish [] [Path.Combine(output,"fsharp-security.json"), JsonSerializer.SerializeToUtf8Bytes(envelope,JsonSerializerOptions(WriteIndented=true))] with
-            | Ok () -> expectedExit
+            | Ok () -> exitCode decision.outcome
             | Error error -> invalidOp error
         with error ->
             eprintfn "F# SecurityAssay adapter ToolFailure: %s" error.Message

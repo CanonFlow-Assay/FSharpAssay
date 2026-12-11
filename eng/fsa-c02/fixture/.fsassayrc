@@ -1,0 +1,5 @@
+{
+  "profile": "core",
+  "exclude": ["bin", "obj"],
+  "shellNamespaces": ["C02Qualification.Shell", "C02Qualification.Behavior"]
+}

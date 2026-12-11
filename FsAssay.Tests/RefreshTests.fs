@@ -13,12 +13,26 @@ let temporary action =
     Directory.CreateDirectory root |> ignore
     try action root finally Directory.Delete(root,true)
 
-let requirement: Authority.RequiredTestPolicy = {id="required";project="Tests.fsproj";minimumPassed=2}
+let requirement: Authority.RequiredTestPolicy = {id="required";project="Tests.fsproj";minimumPassed=2;producer=None}
 let trx passed failed skipped =
     let result index outcome = sprintf "<UnitTestResult testId='%d' testName='test-%d' outcome='%s'><Output><ErrorInfo><Message>&lt;assertion&gt;</Message></ErrorInfo></Output></UnitTestResult>" index index outcome
     let results = [for i in 1..passed -> result i "Passed"] @ [for i in 1..failed -> result (i+passed) "Failed"] @ [for i in 1..skipped -> result (i+passed+failed) "NotExecuted"] |> String.concat ""
     sprintf "<TestRun xmlns='http://microsoft.com/schemas/VisualStudio/TeamTest/2010'><Results>%s</Results><ResultSummary><Counters total='%d' executed='%d' passed='%d' failed='%d'/></ResultSummary></TestRun>" results (passed+failed+skipped) (passed+failed) passed failed |> Encoding.UTF8.GetBytes
 let parse exit bytes = Verification.parseTrx requirement "/scope/Tests.fsproj" exit bytes
+
+let private securityDecision verdict tools missing toolFailures findings =
+    let evidence = {|
+        verdict = verdict
+        inputs = [| {| path = "packages.lock.json"; sha256 = String.replicate 64 "a" |} |]
+        tools = tools |> List.map (fun tool -> {| tool = tool; state = "Completed" |})
+        missingEvidence = missing
+        toolFailures = toolFailures
+        findings = findings |> List.map (fun (id, severity) -> {| id = id; severity = severity |})
+    |}
+    use receipt = JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes evidence)
+    SecurityEvidence.assessReceipt receipt.RootElement
+
+let private requiredScanners = ["gitleaks"; "syft"; "grype"]
 
 let tests = testList "FSharp refresh" [
     testCase "malformed null duplicate unknown configuration fails closed" <| fun _ ->
@@ -102,6 +116,19 @@ let tests = testList "FSharp refresh" [
         let link = Path.Combine(root,"link")
         Directory.CreateSymbolicLink(link,actual.FullName) |> ignore
         Expect.isError (Output.publish [] [Path.Combine(link,"result.json"),[|1uy|]]) "symlinked path is refused")
+    testCase "report targets cannot replace generated required-test evidence" <| fun _ -> temporary (fun root ->
+        let evidence = Directory.CreateDirectory(Path.Combine(root, "test-evidence")).FullName
+        let trx = Path.Combine(evidence, "results.trx")
+        let previous = Path.Combine(root, "report.md")
+        File.WriteAllText(trx, "test evidence")
+        File.WriteAllText(previous, "previous")
+        let alias = Path.Combine(root, "reports", "..", "test-evidence", "results.trx")
+        let publish = Output.publishWithTestEvidence (Some evidence) []
+        Expect.isError (publish [previous, [|1uy|]; alias, [|2uy|]]) "a normalized alias is rejected before publication"
+        Expect.equal (File.ReadAllText trx) "test evidence" "the verified report is preserved"
+        Expect.equal (File.ReadAllText previous) "previous" "the earlier report is still historical"
+        let sibling = Path.Combine(root, "test-evidence-reviewed", "receipt.json")
+        Expect.isOk (publish [sibling, [|3uy|]]) "a distinct sibling directory can receive a report")
     testCase "input snapshot includes scan configuration and detects byte changes" <| fun _ -> temporary (fun root ->
         let path = Path.Combine(root,".fsassayrc")
         File.WriteAllText(path,"{}")
@@ -123,6 +150,19 @@ let tests = testList "FSharp refresh" [
     testCase "security adapter rejects unpinned or ambiguous requests" <| fun _ ->
         let request: SecurityEvidence.Request = {schema="bad";dotnet="dotnet";engine="x";engineSha256="";sourceRoot=".";manifest="m";policy="p";toolchain="t";catalog="c";bundle="b";asOf="yesterday"}
         Expect.isNonEmpty (SecurityEvidence.validate request) "invalid producer and scope are not a security Pass"
+    testCase "security adapter blocks high and critical findings despite a permissive verdict" <| fun _ ->
+        let findings = ["b", "Critical"; "a", "High"; "c", "Medium"]
+        let assess verdict =
+            securityDecision verdict requiredScanners [] [] findings |> Result.defaultWith failtest
+        let descriptor = assess "Pass"
+        Expect.equal descriptor.outcome "Fail" "high and critical findings block the security gate"
+        Expect.sequenceEqual descriptor.blockingFindingIds [|"a"; "b"|] "preserve the blocking finding identities"
+        Expect.equal (assess "ToolFailure").outcome "ToolFailure" "tool failure keeps precedence"
+    testCase "security adapter requires complete scanner evidence for Pass" <| fun _ ->
+        Expect.isOk (securityDecision "Pass" requiredScanners [] [] []) "the complete declared scope can pass"
+        Expect.isError (securityDecision "Pass" [] [] [] []) "a Pass cannot omit the scanner observations"
+        Expect.isError (securityDecision "Pass" requiredScanners ["missing evidence"] [] []) "missing evidence cannot pass"
+        Expect.isError (securityDecision "Pass" requiredScanners [] ["tool failure"] []) "a tool failure cannot pass"
     testCase "contract observations retain removed and added wire members" <| fun _ ->
         match Investigation.contract ["reference";"status"] ["id";"status"] with
         | Investigation.Observation.NeedsReview reasons ->

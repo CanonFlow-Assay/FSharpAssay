@@ -147,7 +147,7 @@ type Rule =  // EXPECT: FSA-AI17 // EXPECT: FSA-AI11
             | FSAC02 -> "Option.get / .Value Without Guard"
             | FSAC03 -> "Async.RunSynchronously in Library Code"
             | FSAC04 -> "IDisposable Disposed Before Async Runs"
-            | FSAC05 -> "Incomplete Pattern Match on DU"
+            | FSAC05 -> "Incomplete Pattern Match (FS0025)"
             | FSAC06 -> "failwith / invalidArg / raise in Public API"
             | FSAC07 -> "Non-Tail Recursion in let rec"
             | FSAC08 -> "Seq.length on Infinite Sequences"
@@ -254,9 +254,10 @@ type Rule =  // EXPECT: FSA-AI17 // EXPECT: FSA-AI11
 
         member this.Explanation =
             match this with
-            | FSAC02 -> "Option.get bypasses type safety and can cause runtime NullReferenceExceptions. Use pattern matching or Option.bind."
-            | FSAC05 -> "Incomplete pattern match means runtime exceptions if an unhandled case occurs. Exhaustive matching is required."
-            | FSA2022 -> "The Domain layer must be pure (Functional Core, Imperative Shell). I/O operations like System.IO or HttpClient violate this."
+            | FSAC02 -> "Option.get and reference-option .Value are partial on None. Use pattern matching or Option.bind when absence is expected."
+            | FSAC05 -> "The F# compiler reported FS0025 for a pattern match that can leave an input unmatched. An unmatched input can raise MatchFailureException."
+            | FSA2022 -> "The typed call or construction matches a known external I/O operation in core. Review the path, stream or HTTP boundary."
+            | FSAC15 -> "The typed call matches a configured core sink from the effect catalogue. Review whether the caller should receive a port or an already computed value."
             | FSA2016 -> "Deep dependency chains make code hard to understand and maintain."
             | FSA2017 -> "Circular dependencies cause tight coupling and prevent modularity."
             | FSAARCH01 -> "Domain logic should be pure and independent of external concerns."

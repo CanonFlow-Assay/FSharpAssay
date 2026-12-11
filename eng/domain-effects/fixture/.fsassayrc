@@ -1,0 +1,8 @@
+{
+  "profile": "shell",
+  "exclude": ["bin", "obj"],
+  "coreProjects": ["core/EffectsCore.fsproj"],
+  "shellProjects": ["shell/EffectsDriver.fsproj"],
+  "coreNamespaces": ["EffectQualification.Promoted"],
+  "shellNamespaces": ["EffectQualification.Adapter"]
+}

@@ -1,0 +1,30 @@
+{
+  "frozenManifestSha256": "e9da7ed9289f857df0df7f97a9fe9251b6606dd58c5a4fc8b1717d8258e1fd9b",
+  "path": "paket-files/fsprojects/FSharp.TypeProviders.SDK/src/ProvidedTypes.fs",
+  "projects": [
+    "src/SwaggerProvider.DesignTime/SwaggerProvider.DesignTime.fsproj",
+    "src/SwaggerProvider.Runtime/SwaggerProvider.Runtime.fsproj"
+  ],
+  "targets": [
+    "net10.0",
+    "netstandard2.0"
+  ],
+  "rule": "FSA2017",
+  "vertices": [
+    {
+      "name": "ProviderImplementation.ProvidedTypes.BinaryWriter",
+      "line": 9907,
+      "callLine": 11946,
+      "target": "ProviderImplementation.ProvidedTypes.BinaryWriter.Codebuf"
+    },
+    {
+      "name": "ProviderImplementation.ProvidedTypes.BinaryWriter.Codebuf",
+      "line": 11269,
+      "callLine": 11349,
+      "target": "ProviderImplementation.ProvidedTypes.BinaryWriter"
+    }
+  ],
+  "priorObservations": 0,
+  "candidateObservations": 8,
+  "reviewState": "Compiler witnesses captured for independent review"
+}

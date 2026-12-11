@@ -1,11 +1,11 @@
 # FSharpAssay verification and repair
 
-The refresh retains the exact .NET SDK 11.0.100, native F# types, four external verdicts and zero admitted rules. Ordinary target invocation and `check` analyze without executing required tests. `verify` and `assess` explicitly build and run policy-registered test executables, validate their structured TRX results and retain execution logs. Tested producers use Expecto with Microsoft Testing Platform and its TRX extension. Unsupported report producers cannot Pass.
+Ordinary target invocation and `check` analyze without executing required tests. `verify` and `assess` build and run policy-registered test executables and validate their structured reports. The registered adapters support the Expecto Microsoft Testing Platform TRX route and the xUnit.v3 4.0.3 in-process XML route.
 
 ```sh
 fsassay doctor
 fsassay explain FSA-C02
-fsassay check --out-json artifacts/check.json MyApplication.slnx
+fsassay check --configuration Release --out-json artifacts/check.json MyApplication.slnx
 fsassay verify --out-json artifacts/verified.json --out-sarif artifacts/verified.sarif \
   --assessment-json artifacts/assessment.json --ratecard-md artifacts/report.md \
   --material-html artifacts/report.html --test-artifacts artifacts/fresh-tests MyApplication.slnx
@@ -15,11 +15,34 @@ fsassay verify --format msbuild MyApplication.slnx
 
 `--out-json` retains authority receipt schema `fsassay-authority-receipt/1.1.0`; the additive `--assessment-json` envelope uses `fsassay-assessment/0.1` and embeds the unchanged receipt with input/producer bindings and bounded test failure detail. `assess` performs the same verification as `verify`. Invocation context belongs only to readable reports so canonical JSON/SARIF remain independent of output destinations. Arguments are data, not a shell command to paste.
 
-Mixed passed/skipped test runs retain all observed counts and remain Inconclusive. Missing/malformed reports, contradictory counts/exits, timeouts and build failures remain ToolFailure. Below-minimum evidence cannot Pass. Test results are produced in a new evidence directory; the verifier never ingests an ambient success report. It executes trusted project build/test code and does not sandbox hostile projects. The supported test route builds Release without restore and uses the registered executable's direct MTP entry point through `dotnet run`.
+Use a new `--test-artifacts` directory for each verification. Counter and result checks, failure handling, and producer registration are described in the [WP3 test adapter contract](../handoff/WP3_TEST_ADAPTERS.md).
 
-Markdown and HTML flags now produce authority reports instead of numeric quality grades. All requested reports are staged before replacement. Targets must be distinct, cannot overwrite declared inputs and cannot traverse symlinked output paths. Files are individually replaced; a filesystem failure during replacement is not a multi-file transaction and returns ToolFailure. Older existing files from a failed staging attempt remain historical, and the failed invocation cannot authorize their reuse.
+Markdown and HTML flags produce authority reports. Use distinct normalized
+targets outside declared inputs and the required-test evidence directory.
+Report paths with symlinked targets or ancestors are refused. All requested
+reports are staged before replacement.
+
+Replacement is atomic for each file and the requested set is nontransactional.
+A staging or replacement failure returns `ToolFailure` with exit 3. A staging
+failure preserves existing reports. A replacement failure may remove an
+already replaced file. Any earlier reports that remain are historical.
+Use the invocation exit and its bound fresh evidence together.
+
+Canonical JSON and SARIF omit local invocation paths. Markdown and HTML
+include the working directory and arguments. Compare their bytes within
+one checkout with the same invocation.
 
 ## Scan configuration and boundaries
+
+Use `--configuration` to evaluate the same MSBuild configuration as the project build. Without the option, the scan uses MSBuild's default selection. If the project needs local reference assemblies or type providers, restore and build that configuration first. Required-test execution keeps its registered Release command.
+
+For the qualified SDK-style projects, the workspace evaluates the discovered target frameworks separately under the selected configuration. A source with an incomplete evaluation in any loaded target stays compiler-incomplete. F# signature files remain compiler inputs and carry an explicit implementation-tree coverage limit in the receipt. The [authority contract](../contracts/AUTHORITY-CONTRACT-v1.md#compatibility-and-limitations) defines the evaluated project shapes covered by WP1.
+
+The console and `scopeSummary` report unique source coverage and observation
+counts by origin. Use a finding's `observation.id` to reconcile the JSON row
+with its SARIF result. The observation context retains each evaluated project
+and target and the complete diagnostic range. A policy exclusion remains
+visible in `sources` alongside the file's origin.
 
 Malformed, duplicate, unknown or null `.fsassayrc` values fail closed. Unknown CLI profiles are invalid evidence. Exclusions match path components and bounded globs, so `bin` cannot accidentally exclude `Combine`. A missing configuration uses explicit defaults; its absence is distinct from malformed content.
 

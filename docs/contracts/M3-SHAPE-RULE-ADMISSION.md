@@ -33,9 +33,15 @@ Admission changes baseline governance and must not be inferred from an existing 
 
 ## Migration from M2
 
-M2 policies used schemas `1.0.0`, `shapeContractVersion: not-established`, one experimental bucket and an intentionally empty untyped baseline placeholder. M3 policies use schemas `1.1.0`, an explicit deterministic `evaluationDate`, seven disjoint maturity classes, typed baseline records and bounded framework exceptions. Old policy and receipt payloads fail closed and must be migrated explicitly.
+M2 policies used schemas `1.0.0`, `shapeContractVersion: not-established`,
+one experimental bucket and an empty untyped baseline placeholder. M3
+policies use schemas `1.1.0`, an explicit deterministic `evaluationDate`,
+seven disjoint maturity classes, typed baseline records and bounded
+framework exceptions. The current tool rejects M2 policy and receipt
+payloads. Review a current policy and run verification to produce a
+current receipt.
 
-Existing M2 evidence remains historical evidence for M2; it is not rewritten to claim M3 semantics.
+Read existing M2 evidence with its matching historical reader.
 
 ## Limits
 

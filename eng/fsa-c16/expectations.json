@@ -1,0 +1,313 @@
+{
+  "targets": [
+    "net10.0",
+    "net11.0"
+  ],
+  "scannerRunsPerRoot": 3,
+  "behaviorControlsPerTarget": 29,
+  "sources": [
+    "core/Adapter.fs",
+    "core/Construction.fs",
+    "core/Counterfeit.fs",
+    "core/Decoys.fs",
+    "core/Exposure.fs",
+    "core/Signature.fs",
+    "neutral/Ambient.fs",
+    "neutral/Promoted.fs",
+    "shell/Program.fs",
+    "shell/ShellOverride.fs"
+  ],
+  "cases": [
+    {
+      "path": "core/Adapter.fs",
+      "line": 5,
+      "case": "ShellNamespaceConstructor",
+      "count": 0
+    },
+    {
+      "path": "core/Adapter.fs",
+      "line": 6,
+      "case": "ShellNamespaceResult",
+      "count": 0
+    },
+    {
+      "path": "core/Construction.fs",
+      "line": 7,
+      "case": "Dictionary",
+      "count": 1
+    },
+    {
+      "path": "core/Construction.fs",
+      "line": 12,
+      "case": "HashSet",
+      "count": 1
+    },
+    {
+      "path": "core/Construction.fs",
+      "line": 17,
+      "case": "ResizeArray",
+      "count": 1
+    },
+    {
+      "path": "core/Construction.fs",
+      "line": 22,
+      "case": "ConcurrentDictionary",
+      "count": 1
+    },
+    {
+      "path": "core/Construction.fs",
+      "line": 26,
+      "case": "FSharpList",
+      "count": 0
+    },
+    {
+      "path": "core/Construction.fs",
+      "line": 27,
+      "case": "Array",
+      "count": 0
+    },
+    {
+      "path": "core/Construction.fs",
+      "line": 28,
+      "case": "OutsideCatalogue",
+      "count": 0
+    },
+    {
+      "path": "core/Counterfeit.fs",
+      "line": 10,
+      "case": "Counterfeit",
+      "count": 0
+    },
+    {
+      "path": "core/Decoys.fs",
+      "line": 7,
+      "case": "LocalLookalike",
+      "count": 0
+    },
+    {
+      "path": "core/Decoys.fs",
+      "line": 8,
+      "case": "LookalikeResult",
+      "count": 0
+    },
+    {
+      "path": "core/Decoys.fs",
+      "line": 9,
+      "case": "String",
+      "count": 0
+    },
+    {
+      "path": "core/Decoys.fs",
+      "line": 11,
+      "case": "Comment",
+      "count": 0
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 8,
+      "case": "ReturnedArgument",
+      "count": 1
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 9,
+      "case": "ReceivingOnly",
+      "count": 0
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 10,
+      "case": "PrivateConstruction",
+      "count": 1
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 11,
+      "case": "PrivateAlias",
+      "count": 0
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 12,
+      "case": "InternalAlias",
+      "count": 0
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 13,
+      "case": "PublicValue",
+      "count": 1
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 15,
+      "case": "ReturnAndConstruct",
+      "count": 2
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 18,
+      "case": "Property",
+      "count": 1
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 19,
+      "case": "Method",
+      "count": 1
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 20,
+      "case": "InternalMember",
+      "count": 0
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 21,
+      "case": "PrivateMember",
+      "count": 0
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 22,
+      "case": "ScalarProperty",
+      "count": 0
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 23,
+      "case": "StaticMethod",
+      "count": 1
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 26,
+      "case": "InternalContainer",
+      "count": 0
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 29,
+      "case": "InternalModule",
+      "count": 0
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 32,
+      "case": "PrivateModule",
+      "count": 0
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 34,
+      "case": "ReadOnly",
+      "count": 0
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 35,
+      "case": "Erased",
+      "count": 0
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 36,
+      "case": "Tuple",
+      "count": 0
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 37,
+      "case": "Nested",
+      "count": 0
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 38,
+      "case": "Curried",
+      "count": 1
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 41,
+      "case": "Closure",
+      "count": 0
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 43,
+      "case": "RecordField",
+      "count": 0
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 44,
+      "case": "Record",
+      "count": 0
+    },
+    {
+      "path": "core/Exposure.fs",
+      "line": 45,
+      "case": "MutableInterface",
+      "count": 0
+    },
+    {
+      "path": "core/Signature.fs",
+      "line": 5,
+      "case": "SignatureExport",
+      "count": 1
+    },
+    {
+      "path": "core/Signature.fs",
+      "line": 6,
+      "case": "HiddenBySignature",
+      "count": 0
+    },
+    {
+      "path": "core/Signature.fs",
+      "line": 7,
+      "case": "SignatureView",
+      "count": 0
+    },
+    {
+      "path": "neutral/Ambient.fs",
+      "line": 5,
+      "case": "AmbientConstructor",
+      "count": 1
+    },
+    {
+      "path": "neutral/Ambient.fs",
+      "line": 6,
+      "case": "AmbientResult",
+      "count": 1
+    },
+    {
+      "path": "neutral/Promoted.fs",
+      "line": 5,
+      "case": "PromotedConstructor",
+      "count": 1
+    },
+    {
+      "path": "neutral/Promoted.fs",
+      "line": 6,
+      "case": "PromotedResult",
+      "count": 1
+    },
+    {
+      "path": "shell/ShellOverride.fs",
+      "line": 5,
+      "case": "ShellProjectConstructor",
+      "count": 0
+    },
+    {
+      "path": "shell/ShellOverride.fs",
+      "line": 6,
+      "case": "ShellProjectResult",
+      "count": 0
+    }
+  ],
+  "compilerIncomplete": [
+    "core/Signature.fsi"
+  ]
+}

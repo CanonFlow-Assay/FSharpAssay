@@ -11,5 +11,5 @@
     "docs"
   ],
   "coreNamespaces": ["FsAssay.Analyzers.Graph"],
-  "shellNamespaces": ["FsAssay.Analyzers.Library", "FsAssay.Runner.GitHistory", "FsAssay.Tests", "Program"]
+  "shellNamespaces": ["FsAssay.Analyzers.Library", "FsAssay.Runner.GitHistory", "FsAssay.Runner.Processes", "FsAssay.Runner.Verification", "FsAssay.Tests", "Program"]
 }

@@ -1,3 +1,31 @@
 <Project>
   <Import Project="$(MSBuildThisFileDirectory)FsAssay.targets" Condition="Exists('$(MSBuildThisFileDirectory)FsAssay.targets')" />
+
+  <!-- The pinned compiler reserves PE debug space from the absolute PDB path before applying PathMap. -->
+  <Target Name="StageProductPortablePdb"
+          BeforeTargets="CoreCompile"
+          Condition="'$(NETCoreSdkVersion)' == '11.0.100' and '$(Configuration)' == 'Release' and '$(DebugType)' == 'portable' and '$(PdbFile)' == '' and ('$(MSBuildProjectName)' == 'FsAssay.Analyzers' or '$(MSBuildProjectName)' == 'FsAssay.Runner')">
+    <PropertyGroup>
+      <_PdbTempRoot>$([System.IO.Path]::GetTempPath())</_PdbTempRoot>
+      <_PdbSlot>$([System.Guid]::NewGuid().ToString('N'))</_PdbSlot>
+      <_PdbStagePrefix>$([System.IO.Path]::Combine('$(_PdbTempRoot)', 'fsassay-pdb-$(_PdbSlot)'))</_PdbStagePrefix>
+      <_PdbStageDirectory>$(_PdbStagePrefix.PadRight(200, '0'))</_PdbStageDirectory>
+      <PdbFile>$([System.IO.Path]::Combine('$(_PdbStageDirectory)', '$(TargetName).pdb'))</PdbFile>
+      <PathMap>$(PathMap),$(_PdbStageDirectory)=/_/$(MSBuildProjectName)/symbols</PathMap>
+    </PropertyGroup>
+    <Error Condition="$(_PdbStagePrefix.Length) &gt; 200"
+           Text="Use a shorter temporary directory for reproducible FsAssay portable PDB output." />
+    <MakeDir Directories="$(_PdbStageDirectory)" />
+  </Target>
+
+  <Target Name="CollectProductPortablePdb"
+          AfterTargets="CoreCompile"
+          Condition="'$(_PdbStageDirectory)' != ''">
+    <Move SourceFiles="$(PdbFile)" DestinationFiles="$(IntermediateOutputPath)$(TargetName).pdb"
+          Condition="Exists('$(PdbFile)')" />
+    <RemoveDir Directories="$(_PdbStageDirectory)" />
+    <PropertyGroup>
+      <PdbFile></PdbFile>
+    </PropertyGroup>
+  </Target>
 </Project>

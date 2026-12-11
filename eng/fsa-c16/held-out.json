@@ -1,0 +1,183 @@
+{
+  "repository": "SwaggerProvider",
+  "commit": "caabeaf80f977918b6f623775d79d5e850d8577c",
+  "tree": "830b092f7b1819fbe9436c9ddc127f3dfef7b077",
+  "profile": "core",
+  "targets": [
+    "net10.0",
+    "netstandard2.0"
+  ],
+  "sources": [
+    {
+      "path": "src/SwaggerProvider.DesignTime/Caching.fs",
+      "sha256": "1301886ffe9708890cee58079d266d3c0a337c7a91928e44f14a55f672755e46",
+      "projects": [
+        "src/SwaggerProvider.DesignTime/SwaggerProvider.DesignTime.fsproj"
+      ],
+      "cases": [
+        {
+          "line": 96,
+          "count": 0,
+          "operation": "public cache factory returning ICache"
+        },
+        {
+          "line": 97,
+          "count": 1,
+          "operation": "local ConcurrentDictionary captured by a private implementation"
+        }
+      ]
+    },
+    {
+      "path": "src/SwaggerProvider.DesignTime/DefinitionCompiler.fs",
+      "sha256": "6265770ecf77f699413766f68cadb103ae2998b78b7183fdc4060d7453610bbf",
+      "projects": [
+        "src/SwaggerProvider.DesignTime/SwaggerProvider.DesignTime.fsproj"
+      ],
+      "cases": [
+        {
+          "line": 72,
+          "count": 1,
+          "operation": "dictionary materialized in a class"
+        },
+        {
+          "line": 178,
+          "count": 1,
+          "operation": "local dictionary initialized from OpenAPI schemas"
+        },
+        {
+          "line": 186,
+          "count": 1,
+          "operation": "class dictionary construction"
+        },
+        {
+          "line": 488,
+          "count": 0,
+          "operation": "dictionary term in a comment"
+        }
+      ]
+    },
+    {
+      "path": "src/SwaggerProvider.Runtime/RuntimeHelpers.fs",
+      "sha256": "07139805919c12331bc800043a08206aee581015e738be583d6993be6b1fc0c6",
+      "projects": [
+        "src/SwaggerProvider.DesignTime/SwaggerProvider.DesignTime.fsproj",
+        "src/SwaggerProvider.Runtime/SwaggerProvider.Runtime.fsproj"
+      ],
+      "cases": [
+        {
+          "line": 118,
+          "count": 0,
+          "operation": "private cache declaration"
+        },
+        {
+          "line": 119,
+          "count": 1,
+          "operation": "private concurrent dictionary construction"
+        },
+        {
+          "line": 192,
+          "count": 0,
+          "operation": "comment containing the collection name"
+        },
+        {
+          "line": 194,
+          "count": 1,
+          "operation": "bounded enum alias lookup"
+        },
+        {
+          "line": 708,
+          "count": 1,
+          "operation": "local dictionary inside read-only view setup"
+        },
+        {
+          "line": 711,
+          "count": 0,
+          "operation": "read-only framework adapter construction"
+        },
+        {
+          "line": 770,
+          "count": 0,
+          "operation": "ResizeArray in a source-text comment"
+        }
+      ]
+    },
+    {
+      "path": "paket-files/fsprojects/FSharp.TypeProviders.SDK/src/ProvidedTypes.fs",
+      "sha256": "4e3fe2b91e85b5418f6ddc4cd460fcef402896f2dd028f2da751d2c8a4a3c21a",
+      "projects": [
+        "src/SwaggerProvider.DesignTime/SwaggerProvider.DesignTime.fsproj",
+        "src/SwaggerProvider.Runtime/SwaggerProvider.Runtime.fsproj"
+      ],
+      "cases": [
+        {
+          "line": 910,
+          "count": 1,
+          "operation": "typed ResizeArray temporary collection"
+        },
+        {
+          "line": 1420,
+          "count": 1,
+          "operation": "ResizeArray held by an implementation class"
+        },
+        {
+          "line": 1423,
+          "count": 1,
+          "operation": "ResizeArray of lazy factories"
+        },
+        {
+          "line": 1460,
+          "count": 0,
+          "operation": "typed field initialized with null, without construction"
+        },
+        {
+          "line": 2929,
+          "count": 0,
+          "operation": "compiler-lowered local dictionary-returning function"
+        },
+        {
+          "line": 9240,
+          "count": 0,
+          "operation": "compiler-lowered instance local returning backing collection"
+        },
+        {
+          "line": 11463,
+          "count": 1,
+          "operation": "dictionary construction at a binding hidden by the signature"
+        }
+      ]
+    },
+    {
+      "path": "paket-files/fsprojects/FSharp.Data/src/FSharp.Data.Runtime.Utilities/NameUtils.fs",
+      "sha256": "a3ff376b3b0276e5384a5fca2bc064419781f0cc675657d40cde5a540c714433",
+      "projects": [
+        "src/SwaggerProvider.DesignTime/SwaggerProvider.DesignTime.fsproj"
+      ],
+      "cases": [
+        {
+          "line": 91,
+          "count": 1,
+          "operation": "HashSet construction in name resolution"
+        }
+      ]
+    },
+    {
+      "path": "paket-files/fsprojects/FSharp.Data/src/FSharp.Data.Runtime.Utilities/Pluralizer.fs",
+      "sha256": "384d1b6a9c05a1b611105d2bb7bfae37c0c7ffd6f4352adad7496801fdb7a5ee",
+      "projects": [
+        "src/SwaggerProvider.DesignTime/SwaggerProvider.DesignTime.fsproj"
+      ],
+      "cases": [
+        {
+          "line": 187,
+          "count": 1,
+          "operation": "custom comparer on a dictionary constructor"
+        },
+        {
+          "line": 188,
+          "count": 1,
+          "operation": "second dictionary with the same framework comparer"
+        }
+      ]
+    }
+  ]
+}

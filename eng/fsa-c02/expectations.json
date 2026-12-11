@@ -1,0 +1,16 @@
+{
+  "targets": ["net10.0", "net11.0"],
+  "scannerRunsPerRoot": 3,
+  "behaviorControlsPerTarget": 42,
+  "cases": [
+    {"source": "Partial.fs", "category": "direct get, property, abbreviation and legacy pipe", "findingLines": [5, 6, 7, 8]},
+    {"source": "Recognized.fs", "category": "module and property guards, closure, short circuit and pattern payload", "findingLines": []},
+    {"source": "OtherPaths.fs", "category": "wrong branch, different or shadowed binding, mutation and other unsupported proofs", "findingLines": [4, 7, 10, 15, 23, 29, 32, 37, 40, 43, 47, 52]},
+    {"source": "Lookalikes.fs", "category": "custom get, custom predicate, record members and text", "findingLines": [10, 11]},
+    {"source": "Framework.fs", "category": "Nullable, Lazy and KeyValuePair", "findingLines": []},
+    {"source": "OtherOptions.fs", "category": "ValueOption and total option operations", "findingLines": []},
+    {"source": "Boundary.fs", "category": "configured shell classification with source still analyzed", "findingLines": []},
+    {"source": "Hostile.fs", "category": "same qualified names in a different assembly", "findingLines": [10]},
+    {"source": "Program.fs", "category": "compiled behavior harness at the process boundary", "findingLines": []}
+  ]
+}

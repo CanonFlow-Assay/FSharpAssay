@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="IncompleteDu.fs" />
+    <Compile Include="CompleteDu.fs" />
+    <Compile Include="WildcardDu.fs" />
+    <Compile Include="GuardedDu.fs" />
+    <Compile Include="FunctionDu.fs" />
+    <Compile Include="NestedDu.fs" />
+    <Compile Include="ListMatch.fs" />
+    <Compile Include="BoolMatch.fs" />
+    <Compile Include="IntMatch.fs" />
+    <Compile Include="EnumMatch.fs" />
+    <Compile Include="TryWith.fs" />
+    <Compile Include="MatchBang.fs" />
+    <Compile Include="NoWarn.fs" />
+    <Compile Include="TextLookalike.fs" />
+    <Compile Include="WildcardGuard.fs" />
+    <Compile Include="OrPattern.fs" />
+    <Compile Include="TupleComplete.fs" />
+    <Compile Include="NullMatch.fs" />
+    <Compile Include="ActiveComplete.fs" />
+    <Compile Include="PartialActive.fs" />
+  </ItemGroup>
+</Project>

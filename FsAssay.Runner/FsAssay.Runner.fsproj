@@ -13,6 +13,8 @@
     <Authors>CanonFlow Foundation</Authors>
     <Description>Experimental F# design-assessment CLI producing deterministic four-state evidence; the current policy admits zero blocking or advisory rules.</Description>
     <PackageProjectUrl>https://github.com/CanonFlow-Assay/FSharpAssay</PackageProjectUrl>
+    <!-- Keep the declared repository URL and source commit. Avoid inferring provenance from the local branch name. -->
+    <PublishRepositoryUrl>false</PublishRepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
   </PropertyGroup>
@@ -25,6 +27,8 @@
   <ItemGroup>
     <Compile Include="Domain.fs" />
     <Compile Include="Config.fs" />
+    <Compile Include="Observations.fs" />
+    <Compile Include="TestReports.fs" />
     <Compile Include="Authority.fs" />
     <Compile Include="Processes.fs" />
     <Compile Include="GitHistory.fs" />

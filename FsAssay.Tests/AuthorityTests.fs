@@ -4,6 +4,7 @@ open System
 open System.IO
 open System.Diagnostics
 open System.Text.Json
+open System.Text.Json.Nodes
 open System.Text
 open Expecto
 open FsAssay.Runner
@@ -12,6 +13,7 @@ let private requiredTest = ({
     id = "stable"
     project = "tests/Tests.fsproj"
     minimumPassed = 2
+    producer = None
 }: Authority.RequiredTestPolicy)
 
 let private rulesWith status =
@@ -47,7 +49,7 @@ let private completeFacts root = {
             { Path = Path.Combine(root, "src", "Core.fsproj"); ProjectClass = "core"; TargetFrameworks = [ "net10.0" ]; Supported = true; Loaded = true; Disposition = Authority.ProjectDisposition.Loaded; Reason = "" }
         ]
         Sources = [
-            { Path = Path.Combine(root, "src", "Core.fs"); Disposition = Authority.SourceDisposition.Analyzed; Reason = "" }
+            { Path = Path.Combine(root, "src", "Core.fs"); Disposition = Authority.SourceDisposition.Analyzed; Reason = ""; Origin = None }
         ]
         RequiredTests = [ passedTest root ]
         Rules = [
@@ -253,6 +255,23 @@ let tests =
                 let decision = Authority.decide policy { completeFacts root with RequiredTests = [ skipped ] }
                 Expect.contains (reasonCodes decision) "required-test-skipped" "skipped requirements are explicit")
 
+        testCase "one required run retains failure and skipped evidence together" <| fun _ ->
+            withTempRoot (fun root ->
+                let mixed = { passedTest root with Status = Authority.TestStatus.Failed; Passed = 1; Failed = 1; Skipped = 1 }
+                let facts = { completeFacts root with RequiredTests = [ mixed ] }
+                let decision = Authority.decide policy facts
+                Expect.equal decision.Outcome Fail "the failed test has precedence"
+                Expect.isFalse decision.Authoritative "the skipped test leaves incomplete evidence"
+                Expect.equal (reasonCodes decision) (set [ "required-test-failed"; "required-test-skipped" ]) "both reasons are retained"
+                let honest = receipt root facts
+                let validate value = Authority.deserializeAndValidateReceipt (JsonSerializer.SerializeToUtf8Bytes value)
+                Expect.isOk (validate honest) "mixed evidence validates"
+                let hiddenSkip =
+                    { honest with
+                        authoritative = true
+                        reasons = honest.reasons |> Array.filter (fun reason -> reason.code <> "required-test-skipped") }
+                Expect.isError (validate hiddenSkip) "a receipt cannot hide the skip and claim authority")
+
         testCase "missing required test evidence is Inconclusive" <| fun _ ->
             withTempRoot (fun root ->
                 let decision = Authority.decide policy { completeFacts root with RequiredTests = [] }
@@ -325,7 +344,7 @@ let tests =
 
         testCase "compiler workspace incompleteness is Inconclusive" <| fun _ ->
             withTempRoot (fun root ->
-                let incomplete = ({ Path = Path.Combine(root, "src", "Broken.fs"); Disposition = Authority.SourceDisposition.CompilerIncomplete; Reason = "compiler errors" }: Authority.SourceEvidence)
+                let incomplete = ({ Path = Path.Combine(root, "src", "Broken.fs"); Disposition = Authority.SourceDisposition.CompilerIncomplete; Reason = "compiler errors"; Origin = None }: Authority.SourceEvidence)
                 let decision = Authority.decide policy { completeFacts root with Sources = (completeFacts root).Sources @ [ incomplete ] }
                 Expect.contains (reasonCodes decision) "compiler-workspace-incomplete" "compiler evidence must be complete")
 
@@ -340,7 +359,7 @@ let tests =
                 let failed = ({ Path = Path.Combine(root, "other", "Other.fsproj"); ProjectClass = "other"; TargetFrameworks = [ "net10.0" ]; Supported = true; Loaded = false; Disposition = Authority.ProjectDisposition.LoadFailed; Reason = "load failed" }: Authority.ProjectEvidence)
                 let decision = Authority.decide policy { completeFacts root with Projects = (completeFacts root).Projects @ [ failed ] }
                 Expect.contains (reasonCodes decision) "project-load-failed" "load failure must be visible"
-                let finding = ({ RuleId = "FSA-C01"; Path = Path.Combine(root, "src", "Core.fs"); Symbol = "file-scope"; Line = 1; Column = 0; Message = "policyless observation"; Fingerprint = "" }: Authority.FindingEvidence)
+                let finding = ({ RuleId = "FSA-C01"; Path = Path.Combine(root, "src", "Core.fs"); Symbol = "file-scope"; Line = 1; Column = 0; Message = "policyless observation"; Fingerprint = ""; Observation = None }: Authority.FindingEvidence)
                 let facts = {
                     completeFacts root with
                         Projects = []
@@ -380,16 +399,92 @@ let tests =
                 let decision = Authority.decide policy { completeFacts root with Sources = (completeFacts root).Sources @ (completeFacts root).Sources }
                 Expect.contains (reasonCodes decision) "invalid-evidence" "invalid receipt facts are not trustworthy")
 
+        testCase "file observation deduplication requires identical built-in emissions" <| fun _ ->
+            let range first last =
+                FSharp.Compiler.Text.Range.mkRange "Core.fs" (FSharp.Compiler.Text.Position.mkPos 4 first) (FSharp.Compiler.Text.Position.mkPos 4 last)
+            let original = ({
+                Code = "FSA-C01"
+                Message = "test observation"
+                Severity = FsAssay.Analyzers.Domain.Minor
+                Range = range 2 8
+                CodeSnippet = None
+                Fixes = []
+                Explanation = "test explanation"
+                DocLink = None
+                RelatedRules = []
+            }: FsAssay.Analyzers.Domain.Violation)
+            let wider = { original with Range = range 2 12 }
+            let emissions = [original; original; wider]
+            Expect.sequenceEqual (Observations.retainFileEmissions false emissions) [original; wider] "same start and distinct end remain two occurrences"
+            Expect.sequenceEqual (Observations.retainFileEmissions true emissions) emissions "a mixed plugin stream retains all emissions"
+
+        testCase "versioned observation identities and scope summaries reconcile" <| fun _ ->
+            withTempRoot (fun root ->
+                let first = completeFacts root
+                let source = { first.Sources.Head with Origin = Some Observations.FirstParty }
+                let externalPath = Path.Combine(root, "..", "closure", "Linked.fs")
+                let alternativeRoot = Path.Combine(root, "nested", "checkout")
+                let externalId = Observations.portablePath root externalPath
+                Expect.equal (Observations.portablePath alternativeRoot externalPath) externalId "a fixed external source has one identity from different root depths"
+                let otherExternal = Path.Combine(root, "..", "another-closure", "Linked.fs")
+                Expect.notEqual (Observations.portablePath root otherExternal) externalId "equal basenames do not identify the same external source"
+                let occurrence project target last = ({
+                    RuleId = "FSA-C01"
+                    Path = source.Path
+                    Symbol = "file-scope"
+                    Line = 7
+                    Column = 2
+                    Message = "same legacy finding"
+                    Fingerprint = ""
+                    Observation = Some {
+                        Scope = Observations.ProjectTarget(project, target)
+                        Source = "src/Core.fs"
+                        LocationSource = "src/Core.fs"
+                        Origin = Observations.FirstParty
+                        EndLine = 7
+                        EndColumn = last
+                    }
+                }: Authority.FindingEvidence)
+                let baseFinding = occurrence "src/Core.fsproj" "net10.0" 8
+                let observations = [baseFinding; occurrence "src/Other.fsproj" "net10.0" 8; occurrence "src/Core.fsproj" "net10.0" 12; baseFinding]
+                let facts = { first with Sources = [source]; Findings = observations; Rules = { first.Rules.Head with FindingCount = observations.Length } :: first.Rules.Tail }
+                let result = receipt root facts
+                let contexts = result.findings |> Array.choose _.observation
+                Expect.hasLength contexts 4 "unresolved repeated emissions retain an ordinal"
+                Expect.hasLength (contexts |> Array.distinctBy _.id) 4 "project, full range and proven emission distinguish identities"
+                Expect.hasLength (result.findings |> Array.distinctBy _.fingerprint) 1 "baseline fingerprints retain their legacy meaning"
+                let shuffled = receipt root { facts with Findings = List.rev observations }
+                Expect.equal (Output.canonicalJsonBytes result) (Output.canonicalJsonBytes shuffled) "occurrence order is stable"
+                Expect.equal (Output.canonicalSarifBytes result) (Output.canonicalSarifBytes shuffled) "SARIF uses the same order"
+                let badSummary = { result with scopeSummary = result.scopeSummary |> Option.map (Array.map (fun counts -> { counts with observations = 1 })) }
+                Expect.isNonEmpty (Authority.validateReceipt badSummary) "scope totals are checked"
+                let tamperedFindings =
+                    result.findings |> Array.mapi (fun index finding ->
+                        if index = 0 then
+                            let context = finding.observation |> Option.map (fun value -> { value with endColumn = value.endColumn + 1 })
+                            { finding with observation = context }
+                        else finding)
+                Expect.isNonEmpty (Authority.validateReceipt { result with findings = tamperedFindings }) "tampering with range context invalidates the observation identity")
+
         testCase "ToolFailure outranks required failure" <| fun _ ->
             withTempRoot (fun root ->
                 let failed = { passedTest root with Status = Authority.TestStatus.Failed; Failed = 1 }
                 let decision = Authority.decide policy { completeFacts root with RequiredTests = [ failed ]; ToolFailures = [ "crash" ] }
                 Expect.equal decision.Outcome ToolFailure "precedence is deterministic")
 
+        testCase "the C05 title correction preserves its historical fingerprint" <| fun _ ->
+            let fingerprint rule text = Authority.findingFingerprint rule "src/Match.fs" 3 8 text
+            let oldTitle = "Incomplete Pattern Match on DU"
+            let currentTitle = FsAssay.Analyzers.Domain.FSAC05.Message
+            Expect.notEqual currentTitle oldTitle "the display title describes FS0025"
+            Expect.equal (fingerprint "FSA-C05" currentTitle) (fingerprint "FSA-C05" oldTitle) "only the title changes"
+            Expect.notEqual (fingerprint "FSA-C05" currentTitle) (fingerprint "FSA-C05" "Unreviewed diagnostic") "unrelated messages retain their identity"
+            Expect.notEqual (fingerprint "FSA-C02" currentTitle) (fingerprint "FSA-C02" oldTitle) "the alias is scoped to C05"
+
         testCase "Fail outranks concurrent incompleteness but removes authority" <| fun _ ->
             withTempRoot (fun root ->
                 let failed = { passedTest root with Status = Authority.TestStatus.Failed; Failed = 1 }
-                let incomplete = ({ Path = Path.Combine(root, "src", "Broken.fs"); Disposition = Authority.SourceDisposition.CompilerIncomplete; Reason = "compiler errors" }: Authority.SourceEvidence)
+                let incomplete = ({ Path = Path.Combine(root, "src", "Broken.fs"); Disposition = Authority.SourceDisposition.CompilerIncomplete; Reason = "compiler errors"; Origin = None }: Authority.SourceEvidence)
                 let decision = Authority.decide policy { completeFacts root with RequiredTests = [ failed ]; Sources = (completeFacts root).Sources @ [ incomplete ] }
                 Expect.equal decision.Outcome Fail "known required failure remains conclusive"
                 Expect.isFalse decision.Authoritative "concurrent incompleteness removes authority")
@@ -654,8 +749,9 @@ let tests =
                 Expect.equal skippedDecision.Outcome ToolFailure "skipped status requires a nonzero skipped count")
 
         testCase "M3 policy and classification partition the exact catalogue" <| fun _ ->
-            let policyPath = Path.GetFullPath("fsassay-policy.lock.json")
-            let classificationPath = Path.GetFullPath("docs/contracts/fsassay-rule-classification-v1.json")
+            // Parallel MSBuild evaluation can change the process working directory.
+            let policyPath = Path.Combine(__SOURCE_DIRECTORY__, "../fsassay-policy.lock.json")
+            let classificationPath = Path.Combine(__SOURCE_DIRECTORY__, "../docs/contracts/fsassay-rule-classification-v1.json")
             match Authority.loadPolicy policyPath with
             | Authority.PolicyLoaded(locked, _, _) ->
                 let allClasses =
@@ -679,7 +775,8 @@ let tests =
             Expect.sequenceEqual (machine |> Array.sort) (FsAssay.Analyzers.Domain.Rule.AllRules |> List.map _.Code |> List.sort) "policy-independent classification must cover the same catalogue"
 
         testCase "M3 Shape contract exposes stable clauses and bounded exceptions" <| fun _ ->
-            use document = JsonDocument.Parse(File.ReadAllBytes(Path.GetFullPath("docs/contracts/fsassay-shape-v1.json")))
+            let shapePath = Path.Combine(__SOURCE_DIRECTORY__, "../docs/contracts/fsassay-shape-v1.json")
+            use document = JsonDocument.Parse(File.ReadAllBytes shapePath)
             let root = document.RootElement
             let values (name: string) = root.GetProperty(name).EnumerateArray() |> Seq.map _.GetString() |> Seq.toArray
             Expect.equal (root.GetProperty("contractVersion").GetString()) Authority.ShapeContractVersion "Shape identity must match policy validation"
@@ -704,6 +801,31 @@ let tests =
                     Expect.contains required retained (sprintf "M2 evidence field '%s' remains required" retained)
                 Expect.contains required "appliedBaselineRecords" "M3 adds explicit applied-baseline evidence")
 
+        testCase "policy lock rejects a duplicate schema member before granting authority" <| fun _ ->
+            withTempRoot (fun root ->
+                let path = Path.Combine(root, "fsassay-policy.lock.json")
+                let valid = JsonSerializer.Serialize policy
+                let invalid = "{\"policySchemaVersion\":\"fsassay-policy/1.0.0\"," + valid.Substring(1)
+                File.WriteAllText(path, invalid)
+                match Authority.loadPolicy path with
+                | Authority.PolicyInvalid _ -> ()
+                | other -> failtestf "expected an invalid duplicate schema member, got %A" other)
+
+        testCase "receipt reader rejects duplicates and omitted required scalars" <| fun _ ->
+            withTempRoot (fun root ->
+                let valid = receipt root (completeFacts root) |> Output.canonicalJsonBytes
+                Expect.isOk (Authority.deserializeAndValidateReceipt valid) "an omitted optional producer remains valid"
+                let text = Encoding.UTF8.GetString valid
+                let duplicate = "{\"outcome\":\"ToolFailure\"," + text.Substring(1)
+                Expect.isError (Encoding.UTF8.GetBytes duplicate |> Authority.deserializeAndValidateReceipt) "a duplicate outcome is ambiguous"
+                let missingCandidate = JsonNode.Parse text
+                missingCandidate["candidate"].AsObject().Remove("dirty") |> ignore
+                Expect.isError (Encoding.UTF8.GetBytes(missingCandidate.ToJsonString()) |> Authority.deserializeAndValidateReceipt) "a missing dirty flag is invalid"
+                let missingCount = JsonNode.Parse text
+                let tests = missingCount["tests"].AsArray()
+                tests[0].AsObject().Remove("failed") |> ignore
+                Expect.isError (Encoding.UTF8.GetBytes(missingCount.ToJsonString()) |> Authority.deserializeAndValidateReceipt) "a required zero counter must still be present")
+
         testCase "baseline matching is exact and expiry is inclusive on explicit policy date" <| fun _ ->
             let finding = ({
                 RuleId = "FSA-C01"
@@ -713,6 +835,7 @@ let tests =
                 Column = 4
                 Message = "deterministic specimen"
                 Fingerprint = String.replicate 64 "a"
+                Observation = None
             }: Authority.FindingEvidence)
             let record = ({
                 id = "BL-001"
@@ -739,7 +862,7 @@ let tests =
             Expect.equal symbolMismatch.NewFindings.Length 1 "exact symbol is required"
 
         testCase "resolved baseline debt reappears and reviewed metadata changes identity" <| fun _ ->
-            let finding = ({ RuleId = "FSA-C01"; Path = "src/Core.fs"; Symbol = "Core.value"; Line = 1; Column = 0; Message = "x"; Fingerprint = String.replicate 64 "b" }: Authority.FindingEvidence)
+            let finding = ({ RuleId = "FSA-C01"; Path = "src/Core.fs"; Symbol = "Core.value"; Line = 1; Column = 0; Message = "x"; Fingerprint = String.replicate 64 "b"; Observation = None }: Authority.FindingEvidence)
             let record = ({ id = "BL-002"; ruleId = finding.RuleId; fingerprint = finding.Fingerprint; relativePath = finding.Path; symbol = finding.Symbol; owner = "owner-a"; rationale = "resolved after migration"; disposition = "resolved"; createdOn = "2026-07-01"; expiresOn = ""; policyVersion = Authority.PolicySchemaVersion }: Authority.BaselineRecord)
             let baseline = ({ identity = ""; reviewedBy = "reviewer-a"; reviewedOn = "2026-07-02"; records = [| record |] }: Authority.BaselinePolicy)
             let evaluation = Authority.evaluateBaseline "2026-08-03" baseline [ finding ]
@@ -754,7 +877,7 @@ let tests =
                 let relativePath = "src/Core.fs"
                 let message = "deterministic receipt specimen"
                 let fingerprint = Authority.findingFingerprint "FSA-C01" relativePath 7 2 message
-                let finding = ({ RuleId = "FSA-C01"; Path = Path.Combine(root, "src", "Core.fs"); Symbol = "Core.value"; Line = 7; Column = 2; Message = message; Fingerprint = "producer-recomputes" }: Authority.FindingEvidence)
+                let finding = ({ RuleId = "FSA-C01"; Path = Path.Combine(root, "src", "Core.fs"); Symbol = "Core.value"; Line = 7; Column = 2; Message = message; Fingerprint = "producer-recomputes"; Observation = None }: Authority.FindingEvidence)
                 let record = ({ id = "BL-RECEIPT"; ruleId = finding.RuleId; fingerprint = fingerprint; relativePath = relativePath; symbol = finding.Symbol; owner = "owner"; rationale = "bounded"; disposition = "accepted"; createdOn = "2026-07-01"; expiresOn = "2026-08-03"; policyVersion = Authority.PolicySchemaVersion }: Authority.BaselineRecord)
                 let baseline = ({ identity = "test-only"; reviewedBy = "reviewer"; reviewedOn = "2026-07-01"; records = [| record |] }: Authority.BaselinePolicy)
                 let blockingPolicy = {
@@ -776,7 +899,7 @@ let tests =
 
         testCase "baseline cannot hide missing authority evidence" <| fun _ ->
             withTempRoot (fun root ->
-                let finding = ({ RuleId = "FSA-C01"; Path = "src/Core.fs"; Symbol = "Core.value"; Line = 1; Column = 0; Message = "x"; Fingerprint = String.replicate 64 "c" }: Authority.FindingEvidence)
+                let finding = ({ RuleId = "FSA-C01"; Path = "src/Core.fs"; Symbol = "Core.value"; Line = 1; Column = 0; Message = "x"; Fingerprint = String.replicate 64 "c"; Observation = None }: Authority.FindingEvidence)
                 let record = ({ id = "BL-003"; ruleId = finding.RuleId; fingerprint = finding.Fingerprint; relativePath = "src/Core.fs"; symbol = finding.Symbol; owner = "owner"; rationale = "bounded"; disposition = "accepted"; createdOn = "2026-07-01"; expiresOn = "2026-09-01"; policyVersion = Authority.PolicySchemaVersion }: Authority.BaselineRecord)
                 let blockingPolicy = {
                     policy with

@@ -16,6 +16,7 @@
     <Compile Include="ObligationPluginTests.fs" />
     <Compile Include="AuthorityTests.fs" />
     <Compile Include="RefreshTests.fs" />
+    <Compile Include="TestAdapterTests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
 

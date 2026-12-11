@@ -49,6 +49,31 @@ let normalized = Path.Combine(output,"normalized")
 Directory.CreateDirectory normalized |> ignore
 for name,directory in ["first",feed;"second",second] do dotnet ("normalize-"+name) ["fsi";"eng/normalize-nupkg.fsx";package directory;Path.Combine(normalized,name+".nupkg")]
 if Assessment.fileHash(Path.Combine(normalized,"first.nupkg")) <> Assessment.fileHash(Path.Combine(normalized,"second.nupkg")) then failwith "package bytes are not reproducible after registered metadata normalization"
+
+let packFromCheckout name directoryName attachBranch =
+    let checkout = Path.Combine(output, directoryName)
+    execute root (name + "-clone") "git" ["clone";"--local";"--no-hardlinks";"--no-checkout";"--quiet";root;checkout] 0 |> ignore
+    let checkoutArgs =
+        if attachBranch then ["checkout";"--quiet";"-b";"package-check-" + Guid.NewGuid().ToString("N");source]
+        else ["checkout";"--quiet";"--detach";source]
+    execute checkout (name + "-checkout") "git" checkoutArgs 0 |> ignore
+    let project = "FsAssay.Runner/FsAssay.Runner.fsproj"
+    execute checkout (name + "-locked-restore") "dotnet" ["restore";project;"--locked-mode"] 0 |> ignore
+    execute checkout (name + "-release-build") "dotnet" ["build";project;"--no-restore";"-c";"Release"] 0 |> ignore
+    let destination = Path.Combine(output, name + "-pack")
+    execute checkout (name + "-pack") "dotnet" ["pack";project;"--no-build";"--no-restore";"-c";"Release";"-o";destination] 0 |> ignore
+    let status = execute checkout (name + "-status") "git" ["status";"--porcelain"] 0
+    if status.Stdout <> "" then failwith $"Independent package checkout {name} changed during build or pack."
+    let archive = package destination
+    let canonical = Path.Combine(normalized, name + ".nupkg")
+    dotnet (name + "-normalize") ["fsi";"eng/normalize-nupkg.fsx";archive;canonical]
+    {| checkout = checkout; archive = archive; rawSha256 = Assessment.fileHash archive; normalizedSha256 = Assessment.fileHash canonical |}
+
+let detachedPack = packFromCheckout "independent-detached" "pack-source" false
+let namedPack = packFromCheckout "independent-named" ("pack-source-" + String.replicate 8 "long-checkout-") true
+write "cross-root-package.json" {| source = source; detached = detachedPack; named = namedPack |}
+if detachedPack.normalizedSha256 <> namedPack.normalizedSha256 then
+    failwith "Independent package checkouts produced different normalized archives."
 passed "repeat-package-reproducibility"
 let config = Path.Combine(output,"NuGet.config")
 File.WriteAllText(config,"<configuration><packageSources><clear/><add key=\"candidate\" value=\""+System.Security.SecurityElement.Escape(feed)+"\"/></packageSources></configuration>")
@@ -74,14 +99,14 @@ File.WriteAllText(Path.Combine(app,".gitignore"),"**/bin/\n**/obj/\nartifacts/\n
 let commit name = git (name+"-add") ["add";"."]; git (name+"-commit") ["commit";"--quiet";"-m";name]
 commit "baseline"
 execute app "consumer-restore" "dotnet" ["restore";"Refresh.slnx";"--locked-mode"] 0 |> ignore
-let runIn consumer name mode expected =
+let runIn consumer target name mode expected =
     let directory = Path.Combine(output,name)
     Directory.CreateDirectory directory |> ignore
-    let solution = Path.Combine(consumer,"Refresh.slnx")
-    let args = [mode;"--out-json";Path.Combine(directory,"receipt.json");"--out-sarif";Path.Combine(directory,"results.sarif");"--assessment-json";Path.Combine(directory,"assessment.json");"--ratecard-md";Path.Combine(directory,"report.md");"--material-html";Path.Combine(directory,"report.html");"--test-artifacts";Path.Combine(directory,"test-evidence");solution]
+    let path = Path.Combine(consumer,target)
+    let args = [mode;"--out-json";Path.Combine(directory,"receipt.json");"--out-sarif";Path.Combine(directory,"results.sarif");"--assessment-json";Path.Combine(directory,"assessment.json");"--ratecard-md";Path.Combine(directory,"report.md");"--material-html";Path.Combine(directory,"report.html");"--test-artifacts";Path.Combine(directory,"test-evidence");path]
     let args =
         if mode <> "check" then args
-        else ["check";"--out-json";Path.Combine(directory,"receipt.json");solution]
+        else ["check";"--out-json";Path.Combine(directory,"receipt.json");path]
     // This is an independently committed local consumer repository. The outer
     // workflow SHA/PR identity belongs to the producer checkout, not this repo.
     let identityNames = ["GITHUB_SHA";"GITHUB_EVENT_NAME";"FSASSAY_APPROVED_HEAD_SHA";"FSASSAY_SYNTHETIC_MERGE_SHA";"FSASSAY_PACKAGE_SHA256"]
@@ -94,7 +119,7 @@ let runIn consumer name mode expected =
     let bytes = File.ReadAllBytes(Path.Combine(directory,"receipt.json"))
     let receipt = Authority.deserializeAndValidateReceipt bytes |> Result.defaultWith (String.concat "; " >> failwith)
     receipt
-let run = runIn app
+let run = runIn app "Refresh.slnx"
 let checkedReceipt = run "analysis-not-run" "check" 2
 if checkedReceipt.authoritative || checkedReceipt.outcome <> "Inconclusive" then failwith "analysis manufactured authority"
 let baseline = run "baseline" "verify" 0
@@ -117,7 +142,7 @@ let compatGit name args = execute net10Consumer name "git" args 0 |> ignore
 compatGit "net10-init" ["init";"--quiet"]
 compatGit "net10-add" ["add";"."]
 compatGit "net10-commit" ["-c";"user.name=FsAssay qualification";"-c";"user.email=qualification@localhost.invalid";"commit";"--quiet";"-m";"net10 compatibility consumer"]
-let compat = runIn net10Consumer "net10-verify" "verify" 0
+let compat = runIn net10Consumer "Refresh.slnx" "net10-verify" "verify" 0
 if not compat.authoritative || compat.projects.Length <> targets.Length || compat.tests.[0].passed <> 13
    || not (compat.toolchain.runtimeVersion.StartsWith("11.",StringComparison.Ordinal))
    || not (compat.projects |> Array.forall (fun project -> project.loaded && project.targetFrameworks = [|"net10.0"|])) then
@@ -126,7 +151,8 @@ passed "installed-net10-consumer-on-net11-tool"
 
 let domain = Path.Combine(app,"Refresh.Domain/Approval.fs")
 let original = File.ReadAllText domain
-File.WriteAllText(domain,original.Replace("amount > limit","amount >= limit"))
+let regressed = original.Replace("amount > limit","amount >= limit")
+File.WriteAllText(domain,regressed)
 commit "threshold-regression"
 let red = run "red-threshold" "verify" 1
 if red.tests.[0].failed <> 2 then failwith "threshold equality and normalized-reference failures were not retained"
@@ -142,9 +168,66 @@ File.WriteAllText(testFile,originalTests.Replace("testCase \"limit equality", "p
 commit "missing-required-execution"
 let missing = run "missing-test" "verify" 2
 if missing.tests.[0].skipped <> 1 || missing.tests.[0].passed <> 12 then failwith "mixed skip counts were not preserved"
+let assertMixedResult expectedPassed (receipt: Authority.AuthorityReceipt) =
+    let test = receipt.tests.[0]
+    let reasons = receipt.reasons |> Array.map _.code
+    if receipt.outcome <> "Fail" || receipt.authoritative || test.status <> "failed" ||
+       (test.passed, test.failed, test.skipped) <> (expectedPassed, 1, 1) ||
+       reasons <> [|"required-test-failed"; "required-test-skipped"|] then
+        failwith "mixed required results must retain failure, skipped evidence and non-authoritative status"
+
+File.WriteAllText(domain,regressed)
+commit "failed-with-skipped-test"
+run "mixed-mtp" "verify" 1 |> assertMixedResult 11
+File.WriteAllText(domain,original)
 File.WriteAllText(testFile,originalTests)
 commit "restore-required-execution"
 run "green-missing-test" "verify" 0 |> ignore
+
+// Keep the xUnit dependency and its lock in an independent consumer.
+let xunit = Path.Combine(output,"consumer-xunit")
+Directory.CreateDirectory xunit |> ignore
+File.Copy(Path.Combine(root,"global.json"),Path.Combine(xunit,"global.json"))
+File.Copy(Path.Combine(app,"NuGet.Config"),Path.Combine(xunit,"NuGet.Config"))
+File.WriteAllLines(Path.Combine(xunit,".gitignore"),["bin/";"obj/"])
+File.WriteAllText(Path.Combine(xunit,".fsassayrc"),"""{"exclude":["obj","bin"]}""")
+let xunitProject = "Mixed.Tests.fsproj"
+File.WriteAllText(Path.Combine(xunit,xunitProject),"""<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="MixedTests.fs" />
+    <PackageReference Include="xunit.v3" Version="[4.0.3]" />
+  </ItemGroup>
+</Project>
+""")
+File.WriteAllText(Path.Combine(xunit,"MixedTests.fs"),"""module MixedTests
+open Xunit
+
+[<Fact>]
+let passes () = Assert.Equal(1, 1)
+
+[<Fact>]
+let fails () = Assert.Equal(1, 2)
+
+[<Fact(Skip = "deliberate qualification skip")>]
+let skips () = Assert.True false
+""")
+let xunitPolicy =
+    { baseline.policy.snapshot with
+        requiredProjectClasses = [|"test"|]
+        requiredTests = [|{ id = "mixed-xunit"; project = xunitProject; minimumPassed = 1; producer = Some "xunit-v3-xml" }|] }
+File.WriteAllText(Path.Combine(xunit,"fsassay-policy.lock.json"),JsonSerializer.Serialize xunitPolicy)
+execute xunit "xunit-lock-bootstrap" "dotnet" ["restore";xunitProject;"--use-lock-file"] 0 |> ignore
+execute xunit "xunit-locked-restore" "dotnet" ["restore";xunitProject;"--locked-mode"] 0 |> ignore
+execute xunit "xunit-build" "dotnet" ["build";xunitProject;"--no-restore";"-c";"Release"] 0 |> ignore
+let xunitGit name args = execute xunit name "git" args 0 |> ignore
+xunitGit "xunit-init" ["init";"--quiet"]
+xunitGit "xunit-add" ["add";"."]
+xunitGit "xunit-commit" ["-c";"user.name=FsAssay qualification";"-c";"user.email=qualification@localhost.invalid";"commit";"--quiet";"-m";"Mixed xUnit evidence"]
+runIn xunit xunitProject "mixed-xunit" "verify" 1 |> assertMixedResult 1
 passed "retained-failures-and-fresh-repairs"
 let shell = Path.Combine(app,"Refresh.Shell/Adapters.fs")
 let shellOriginal = File.ReadAllText shell

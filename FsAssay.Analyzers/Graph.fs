@@ -46,8 +46,18 @@ type ModuleGraph = {
     Nodes: Map<string, ModuleNode>
 }
 
-let extractDependencies (decl: FSharpImplementationFileDeclaration) : Set<string> * bool =
-    let rec visitExpr (expr: FSharpExpr) : Set<string> * bool =
+let tryGetFullName (e: FSharpEntity) =
+    try Some e.FullName with | _ -> None
+
+let private extractDependenciesWith identify (decl: FSharpImplementationFileDeclaration) =
+    let reference entity =
+        entity |> Option.bind identify |> Option.map Set.singleton |> Option.defaultValue Set.empty
+    let declaringReference (symbol: FSharpMemberOrFunctionOrValue) =
+        try reference symbol.DeclaringEntity with _ -> Set.empty
+    let typeReference (ty: FSharpType) =
+        try reference (Some ty.TypeDefinition) with _ -> Set.empty
+
+    let rec visitExpr (expr: FSharpExpr) =
         let foldExprs exprs =
             exprs |> List.fold (fun (accD, accH) e -> 
                 let d, h = visitExpr e
@@ -56,7 +66,7 @@ let extractDependencies (decl: FSharpImplementationFileDeclaration) : Set<string
 
         match expr with
         | FSharpExprPatterns.Call(obj, func, _, _, args) ->
-            let d1 = try match func.DeclaringEntity with Some e -> Set.singleton e.FullName | None -> Set.empty with _ -> Set.empty
+            let d1 = declaringReference func
             let declName = try func.DeclaringEntity.Value.FullName with _ -> ""
             let logicalName = try func.LogicalName with _ -> ""
             let h1 =
@@ -69,7 +79,7 @@ let extractDependencies (decl: FSharpImplementationFileDeclaration) : Set<string
             (Set.unionMany [d1; oDeps; aDeps], h1 || oHttp || aHttp)
             
         | FSharpExprPatterns.Value(v) ->
-            let d = try match v.DeclaringEntity with Some e -> Set.singleton e.FullName | None -> Set.empty with _ -> Set.empty
+            let d = declaringReference v
             (d, false)
             
         | FSharpExprPatterns.Let((binding, valExpr, _), body) ->
@@ -113,12 +123,12 @@ let extractDependencies (decl: FSharpImplementationFileDeclaration) : Set<string
             (Set.union bDeps d, bHttp || h)
             
         | FSharpExprPatterns.NewObject(ci, _, args) ->
-            let d1 = try match ci.DeclaringEntity with Some e -> Set.singleton e.FullName | None -> Set.empty with _ -> Set.empty
+            let d1 = declaringReference ci
             let aDeps, aHttp = foldExprs args
             (Set.union d1 aDeps, aHttp)
             
         | FSharpExprPatterns.NewRecord(ty, args) ->
-            let d1 = try Set.singleton ty.TypeDefinition.FullName with _ -> Set.empty
+            let d1 = typeReference ty
             let aDeps, aHttp = foldExprs args
             (Set.union d1 aDeps, aHttp)
             
@@ -126,12 +136,12 @@ let extractDependencies (decl: FSharpImplementationFileDeclaration) : Set<string
             foldExprs args
             
         | FSharpExprPatterns.NewUnionCase(ty, uc, args) ->
-            let d1 = try Set.singleton ty.TypeDefinition.FullName with _ -> Set.empty
+            let d1 = typeReference ty
             let aDeps, aHttp = foldExprs args
             (Set.union d1 aDeps, aHttp)
             
         | FSharpExprPatterns.ObjectExpr(ty, baseCall, overrides, interfaceImpls) ->
-            let d1 = try Set.singleton ty.TypeDefinition.FullName with _ -> Set.empty
+            let d1 = typeReference ty
             let bd, bh = visitExpr baseCall
             let od, oh = overrides |> List.map (fun m -> m.Body) |> foldExprs
             let id, ih = interfaceImpls |> List.collect (fun (_, impls) -> impls |> List.map (fun m -> m.Body)) |> foldExprs
@@ -162,19 +172,19 @@ let extractDependencies (decl: FSharpImplementationFileDeclaration) : Set<string
             visitExpr expression
             
         | FSharpExprPatterns.FSharpFieldGet(objOpt, ty, _) ->
-            let d1 = try Set.singleton ty.TypeDefinition.FullName with _ -> Set.empty
+            let d1 = typeReference ty
             let od, oh = match objOpt with Some o -> visitExpr o | None -> (Set.empty, false)
             (Set.union d1 od, oh)
             
         | FSharpExprPatterns.FSharpFieldSet(objOpt, ty, _, arg) ->
-            let d1 = try Set.singleton ty.TypeDefinition.FullName with _ -> Set.empty
+            let d1 = typeReference ty
             let od, oh = match objOpt with Some o -> visitExpr o | None -> (Set.empty, false)
             let ad, ah = visitExpr arg
             (Set.unionMany [d1; od; ad], oh || ah)
             
         | _ -> (Set.empty, false)
 
-    let rec visit (d: FSharpImplementationFileDeclaration) : Set<string> * bool =
+    let rec visit (d: FSharpImplementationFileDeclaration) =
         match d with
         | FSharpImplementationFileDeclaration.Entity(e, decls) ->
             decls |> List.fold (fun (accD, accH) child -> 
@@ -224,8 +234,7 @@ let extractDependencies (decl: FSharpImplementationFileDeclaration) : Set<string
             
     visit decl
 
-let tryGetFullName (e: FSharp.Compiler.Symbols.FSharpEntity) =
-    try Some e.FullName with | _ -> None
+let extractDependencies decl = extractDependenciesWith tryGetFullName decl
 
 let buildGraph (files: (string * FSharpImplementationFileContents) list) : ModuleGraph =
     let allInternalModules = 
@@ -318,39 +327,25 @@ let checkTDDWithHistory (additions: Map<string, int64>) candidates : Located<Rul
 
 let checkTDD graph = checkTDDWithHistory Map.empty (tddCandidates graph)
 
+let private cyclicNodes (edges: Map<'node, Set<'node>>) =
+    let successors node =
+        edges |> Map.tryFind node |> Option.map Set.toList |> Option.defaultValue []
+    let returnsTo start =
+        let rec search visited pending =
+            match pending with
+            | [] -> false
+            | node :: _ when node = start -> true
+            | node :: rest when Set.contains node visited -> search visited rest
+            | node :: rest -> search (Set.add node visited) (successors node @ rest)
+        search Set.empty (successors start)
+    edges.Keys |> Seq.filter returnsTo
+
 let detectCycles (graph: ModuleGraph) =
-    let dfs (startNode: string) =
-        let rec loop nodeName path (visited: Set<string>) (recStack: Set<string>) findings =
-            if recStack.Contains(nodeName) then
-                match graph.Nodes.TryFind(nodeName) with
-                | Some node -> 
-                    match mkLocated FSA2017 node.Location with
-                    | Some v -> (visited, recStack, v :: findings)
-                    | None -> (visited, recStack, findings)
-                | None -> (visited, recStack, findings)
-            elif not (visited.Contains(nodeName)) then
-                let v1 = visited.Add(nodeName)
-                let r1 = recStack.Add(nodeName)
-                match graph.Nodes.TryFind(nodeName) with
-                | Some node ->
-                    let (v2, r2, f2) = 
-                        node.References |> List.fold (fun (accV, accR, accF) dep ->
-                            let (nv, nr, nf) = loop dep (nodeName :: path) accV accR []
-                            (nv, nr, accF @ nf)
-                        ) (v1, r1, findings)
-                    (v2, r2.Remove(nodeName), f2)
-                | None -> (v1, r1.Remove(nodeName), findings)
-            else
-                (visited, recStack, findings)
-        loop startNode [startNode] Set.empty Set.empty []
-        
-    let (_, _, allFindings) =
-        graph.Nodes.Keys |> Seq.fold (fun (accV, accR, accF) nodeName ->
-            let (_, _, newFindings) = dfs nodeName
-            (accV, accR, accF @ newFindings)
-        ) (Set.empty, Set.empty, [])
-        
-    allFindings
+    graph.Nodes
+    |> Map.map (fun _ node -> Set.ofList node.References)
+    |> cyclicNodes
+    |> Seq.choose (fun name -> mkLocated FSA2017 graph.Nodes.[name].Location)
+    |> Seq.toList
 
 let calculateDepth (graph: ModuleGraph) =
     [] // Implementation for depth check FSA2016
@@ -377,3 +372,106 @@ let checkLayerViolations (graph: ModuleGraph) =
             ) |> List.concat
         acc @ findingsForNode
     ) []
+
+type ProjectTarget = {
+    Project: string
+    TargetFramework: string
+}
+
+type EvaluatedSource = {
+    Target: ProjectTarget option
+    ReferenceTargets: Map<string, ProjectTarget>
+    File: string
+    Contents: FSharpImplementationFileContents
+    SourceText: ISourceText
+}
+
+type private EvaluatedModule = {
+    Source: EvaluatedSource
+    Location: Range
+    Layer: Layer
+    References: Set<ProjectTarget * string>
+}
+
+let private architectureLayer (name: string) =
+    name.Split([| '.'; '+' |])
+    |> Array.tryPick (fun segment ->
+        match segment.ToLowerInvariant() with
+        | "domain" -> Some Domain
+        | "service" -> Some Service
+        | "infra" | "infrastructure" | "data" | "db" -> Some Infrastructure
+        | "api" | "controller" -> Some API
+        | "ondc" -> Some ONDC
+        | _ -> None)
+    |> Option.defaultValue Unknown
+
+let private architectureRank = function
+    | Domain -> 1
+    | Service -> 2
+    | Infrastructure -> 3
+    | API -> 4
+    | ONDC -> 5
+    | Unknown -> 0
+
+let private evaluatedModules (source: EvaluatedSource) target =
+    let rec declarations decl =
+        seq {
+            match decl with
+            | FSharpImplementationFileDeclaration.Entity(entity, children) ->
+                if entity.IsFSharpModule then
+                    match tryGetFullName entity with
+                    | Some name ->
+                        let localAssembly = entity.Assembly.SimpleName
+                        let identify (referenced: FSharpEntity) =
+                            if referenced.IsFSharpModule then
+                                let referencedTarget =
+                                    match referenced.Assembly.FileName with
+                                    | Some output -> Map.tryFind output source.ReferenceTargets
+                                    | None when referenced.Assembly.SimpleName = localAssembly -> Some target
+                                    | None -> None
+                                Option.map2 (fun scope identity -> scope, identity) referencedTarget (tryGetFullName referenced)
+                            else None
+                        let key = target, name
+                        let references =
+                            children
+                            |> Seq.collect (function
+                                | FSharpImplementationFileDeclaration.Entity _ -> Set.empty
+                                | child -> extractDependenciesWith identify child |> fst)
+                            |> Set.ofSeq
+                            |> Set.remove key
+                        yield key, {
+                            Source = source
+                            Location = entity.DeclarationLocation
+                            Layer = architectureLayer name
+                            References = references
+                        }
+                    | None -> ()
+                yield! children |> Seq.collect declarations
+            | _ -> ()
+        }
+    source.Contents.Declarations |> Seq.collect declarations
+
+let analyzeArchitecture sources =
+    let modules =
+        sources
+        |> Seq.distinctBy (fun source -> source.Target, source.File)
+        |> Seq.collect (fun source -> source.Target |> Option.toList |> Seq.collect (evaluatedModules source))
+        |> Map.ofSeq
+    let edges = modules |> Map.map (fun _ node -> node.References |> Set.filter modules.ContainsKey)
+    let cyclic = edges |> cyclicNodes |> Set.ofSeq
+    [
+        for KeyValue((target, _) as key, node) in modules do
+            let rules = [
+                if cyclic.Contains key then yield FSA2017
+                for dependency in edges.[key] do
+                    let destination = modules.[dependency].Layer
+                    if node.Layer = Domain && destination = Infrastructure then yield FSAARCH01
+                    if node.Layer <> Unknown && destination <> Unknown
+                       && architectureRank node.Layer < architectureRank destination then
+                        yield FSAARCH02
+            ]
+            for rule in rules do
+                match mkLocated rule node.Location |> Option.bind (toViolation node.Source.SourceText) with
+                | Some violation -> yield target, node.Source.File, violation
+                | None -> ()
+    ]

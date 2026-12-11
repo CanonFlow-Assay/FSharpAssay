@@ -7,11 +7,17 @@ open FSharp.Analyzers.SDK
 open FsAssay.Analyzers.Domain
 
 module Output =
-    /// Stage every requested report before replacing any target. Refuse aliases and source writes.
-    let publish (protectedFiles: string list) (reports: (string * byte[]) list) =
+    /// Stage reports after checking their targets against declared inputs and required-test evidence.
+    let publishWithTestEvidence (testEvidenceDirectory: string option) (protectedFiles: string list) (reports: (string * byte[]) list) =
         let comparison = if OperatingSystem.IsWindows() then StringComparison.OrdinalIgnoreCase else StringComparison.Ordinal
         let staged = ResizeArray<string * string>()
         let mutable committed: string list = []
+        let overlapsTestEvidence path =
+            testEvidenceDirectory
+            |> Option.exists (fun directory ->
+                let relative = Path.GetRelativePath(directory, path)
+                relative <> ".." &&
+                not (Path.IsPathRooted relative || relative.StartsWith(".." + string Path.DirectorySeparatorChar, StringComparison.Ordinal)))
         let rec rejectLinks path =
             if File.Exists path || Directory.Exists path then
                 if File.GetAttributes(path).HasFlag FileAttributes.ReparsePoint then invalidOp ("symlinked report path: " + path)
@@ -24,6 +30,7 @@ module Output =
                 for index, (path, _) in normalized |> List.indexed do
                     if normalized |> List.take index |> List.exists (fun (other, _) -> String.Equals(path, other, comparison)) then invalidOp "report targets must be distinct"
                     if protectedFiles |> List.exists (fun source -> String.Equals(Path.GetFullPath source, path, comparison)) then invalidOp "report target would overwrite a declared input"
+                    if overlapsTestEvidence path then invalidOp "report target overlaps the required-test evidence directory"
                     rejectLinks path
                 for path, bytes in normalized do
                     let directory = Path.GetDirectoryName path
@@ -42,6 +49,8 @@ module Output =
         finally
             for temporary, _ in staged do
                 try if File.Exists temporary then File.Delete temporary with _ -> ()
+
+    let publish protectedFiles reports = publishWithTestEvidence None protectedFiles reports
 
     let private canonicalOptions () =
         JsonSerializerOptions(WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase)
@@ -79,19 +88,25 @@ module Output =
         let sarifResults =
             receipt.findings
             |> Array.map (fun finding ->
+                let location = finding.observation |> Option.map _.locationSource |> Option.defaultValue finding.path
                 {|
                     ruleId = finding.ruleId
                     level = if finding.authorityClass = "blocking" then "error" else "note"
                     message = {| text = finding.message |}
-                    partialFingerprints = {| fsAssayFingerprint = finding.fingerprint |}
-                    properties = {| authorityClass = finding.authorityClass |}
+                    partialFingerprints = {|
+                        fsAssayFingerprint = finding.fingerprint
+                        fsAssayObservation = finding.observation |> Option.map _.id
+                    |}
+                    properties = {| authorityClass = finding.authorityClass; observation = finding.observation |}
                     locations = [|
                         {|
                             physicalLocation = {|
-                                artifactLocation = {| uri = finding.path.Split('/') |> Array.map Uri.EscapeDataString |> String.concat "/" |}
+                                artifactLocation = {| uri = location.Split('/') |> Array.map Uri.EscapeDataString |> String.concat "/" |}
                                 region = {|
                                     startLine = max 1 finding.line
                                     startColumn = max 1 (finding.column + 1)
+                                    endLine = finding.observation |> Option.map _.endLine
+                                    endColumn = finding.observation |> Option.map (fun identity -> identity.endColumn + 1)
                                 |}
                             |}
                         |}
@@ -137,13 +152,16 @@ module Output =
                         reasons = receipt.reasons
                         counts = receipt.counts
                         findingCount = receipt.findings.Length
+                        scopeSummary = receipt.scopeSummary
                     |}
                     results = sarifResults
                 |}
             |]
         |}
 
-        JsonSerializer.Serialize(sarifObj, canonicalOptions ()) + "\n"
+        let options = canonicalOptions ()
+        options.DefaultIgnoreCondition <- System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+        JsonSerializer.Serialize(sarifObj, options) + "\n"
         |> System.Text.Encoding.UTF8.GetBytes
 
     let writeSarif (receipt: Authority.AuthorityReceipt) (outPath: string) =

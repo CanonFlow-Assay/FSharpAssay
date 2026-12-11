@@ -8,6 +8,7 @@ open System.Security.Cryptography
 open System.Text
 open System.Text.Json
 open System.Text.Json.Serialization
+open System.Text.Json.Serialization.Metadata
 
 module Authority =
     [<Literal>]
@@ -26,6 +27,8 @@ module Authority =
         id: string
         project: string
         minimumPassed: int
+        [<JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)>]
+        producer: string option
     }
 
     type BaselineRecord = {
@@ -115,6 +118,7 @@ module Authority =
         Path: string
         Disposition: SourceDisposition
         Reason: string
+        Origin: Observations.Origin option
     }
 
     type ToolchainEvidence = {
@@ -140,6 +144,7 @@ module Authority =
         Column: int
         Message: string
         Fingerprint: string
+        Observation: Observations.Context option
     }
 
     type RuleEvidence = {
@@ -204,6 +209,20 @@ module Authority =
     let private jsonOptions () =
         let options = JsonSerializerOptions(PropertyNamingPolicy = JsonNamingPolicy.CamelCase)
         options.UnmappedMemberHandling <- JsonUnmappedMemberHandling.Disallow
+        options
+
+    let private inputJsonOptions =
+        let options = jsonOptions ()
+        options.RespectRequiredConstructorParameters <- true
+        options.AllowDuplicateProperties <- false
+        let resolver = DefaultJsonTypeInfoResolver()
+        resolver.Modifiers.Add(fun contract ->
+            // The schemas allow omission only for fields represented by an option.
+            for property in contract.Properties do
+                let fieldType = property.PropertyType
+                if fieldType.IsGenericType && fieldType.GetGenericTypeDefinition() = typedefof<option<_>> then
+                    property.IsRequired <- false)
+        options.TypeInfoResolver <- resolver
         options
 
     let private sha256Bytes (bytes: byte[]) =
@@ -349,6 +368,9 @@ module Authority =
                    || project.StartsWith("../", StringComparison.Ordinal)
                    || test.minimumPassed < 1 then
                     $"invalid required test '{test.id}'"
+                match TestReports.selectProducer test.producer with
+                | Error error -> $"{error} for '{test.id}'"
+                | Ok _ -> ()
             let duplicateBaselineIds = policy.baseline.records |> Seq.map _.id |> duplicates
             if not duplicateBaselineIds.IsEmpty then
                 sprintf "baseline record IDs contain duplicates: %s" (String.concat "," duplicateBaselineIds)
@@ -399,13 +421,28 @@ module Authority =
             Ok(normalized, canonicalPolicyBytes normalized |> sha256Bytes)
         | errors -> Error errors
 
+    let private rejectInvalidTestProducerFields (policy: JsonElement) =
+        match policy.ValueKind with
+        | JsonValueKind.Object ->
+            match policy.TryGetProperty "requiredTests" with
+            | true, tests when tests.ValueKind = JsonValueKind.Array ->
+                for test in tests.EnumerateArray() do
+                    if test.ValueKind = JsonValueKind.Object then
+                        let producers = test.EnumerateObject() |> Seq.filter (fun property -> property.Name = "producer") |> Seq.toArray
+                        if producers.Length > 1 || (producers |> Array.exists (fun property -> property.Value.ValueKind <> JsonValueKind.String)) then
+                            invalidOp "required test producer must be one string when supplied"
+            | _ -> ()
+        | _ -> ()
+
     let loadPolicy path =
         if not (File.Exists(path)) then
             PolicyUnavailable $"required policy lock not found: {Path.GetFileName(path)}"
         else
             let raw = File.ReadAllText(path)
             try
-                let parsed = JsonSerializer.Deserialize<PolicyLock>(raw, jsonOptions ())
+                use document = JsonDocument.Parse raw
+                rejectInvalidTestProducerFields document.RootElement
+                let parsed = JsonSerializer.Deserialize<PolicyLock>(raw, inputJsonOptions)
                 if isNull (box parsed) then
                     PolicyInvalid(path, "policy JSON was null")
                 else
@@ -530,7 +567,7 @@ module Authority =
         let invalidEvidence = facts.EvidenceErrors @ validateFacts policy facts
         let requiredTestFailures = facts.RequiredTests |> List.filter (fun test -> test.Status = TestStatus.Failed)
         let requiredTestsNotRun = facts.RequiredTests |> List.filter (fun test -> test.Status = TestStatus.NotRun)
-        let requiredTestsSkipped = facts.RequiredTests |> List.filter (fun test -> test.Status = TestStatus.Skipped)
+        let requiredTestsSkipped = facts.RequiredTests |> List.filter (fun test -> test.Skipped > 0)
         let approvedBlocking = Set.ofArray policy.approvedBlockingRules
         let rawBlockingFindings = facts.Findings |> List.filter (fun finding -> approvedBlocking.Contains finding.RuleId)
         let baselineEvaluation = evaluateBaseline policy.evaluationDate policy.baseline rawBlockingFindings
@@ -682,6 +719,8 @@ module Authority =
         path: string
         disposition: string
         reason: string
+        [<JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)>]
+        origin: string option
     }
 
     type TestReceipt = {
@@ -710,6 +749,8 @@ module Authority =
         message: string
         fingerprint: string
         authorityClass: string
+        [<JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)>]
+        observation: Observations.Identity option
     }
 
     type ReasonReceipt = {
@@ -746,6 +787,8 @@ module Authority =
         tests: TestReceipt[]
         rules: RuleReceipt[]
         findings: FindingReceipt[]
+        [<JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)>]
+        scopeSummary: Observations.ScopeCount[] option
         appliedBaselineRecords: string[]
         appliedSuppressions: string[]
         policyErrors: string[]
@@ -808,7 +851,12 @@ module Authority =
             else relative
 
     let findingFingerprint ruleId path line column message =
-        sha256Text $"{ruleId}\n{path}\n{line}\n{column}\n{message}"
+        let identityMessage =
+            match ruleId, message with
+            // Keep the existing C05 fingerprint when only its title changes.
+            | "FSA-C05", "Incomplete Pattern Match (FS0025)" -> "Incomplete Pattern Match on DU"
+            | _ -> message
+        sha256Text $"{ruleId}\n{path}\n{line}\n{column}\n{identityMessage}"
 
     let private isHex length (value: string) =
         not (isNull value) && value.Length = length && value |> Seq.forall Uri.IsHexDigit
@@ -857,6 +905,19 @@ module Authority =
         ]
         missing, errors
 
+    let private findingOrder (finding: FindingReceipt) =
+        let context =
+            finding.observation |> Option.map (fun identity ->
+                identity.scope, identity.project, identity.targetFramework, identity.source, identity.locationSource,
+                identity.origin, identity.endLine, identity.endColumn, finding.symbol, identity.emission)
+        finding.ruleId, finding.path, finding.line, finding.column, finding.message, context
+
+    let private scopeSummary (sources: SourceReceipt[]) (findings: FindingReceipt[]) =
+        let origins = sources |> Array.choose (fun source -> source.origin |> Option.map (fun origin -> origin, source.disposition))
+        let observations = findings |> Array.choose (fun finding -> finding.observation |> Option.map _.origin)
+        if Array.isEmpty origins && Array.isEmpty observations then None
+        else Some (Observations.summarize origins observations)
+
     let createReceipt repositoryRoot candidate policy policyPath policyHash facts =
         let relative value = repositoryRelativePath repositoryRoot value
         let policyAvailable = isHex 64 policyHash
@@ -886,18 +947,24 @@ module Authority =
             |> List.toArray
         let normalizedFindings =
             decisionFacts.Findings
-            |> List.map (fun finding ->
-                {
-                    ruleId = finding.RuleId
-                    path = finding.Path
-                    symbol = finding.Symbol
-                    line = finding.Line
-                    column = finding.Column
-                    message = finding.Message
-                    fingerprint = finding.Fingerprint
-                    authorityClass = authorityClass policyAvailable policy finding.RuleId
-                })
-            |> List.sortBy (fun finding -> finding.ruleId, finding.path, finding.line, finding.column, finding.message)
+            |> List.groupBy id
+            |> List.collect (fun (finding, emissions) ->
+                let classification = authorityClass policyAvailable policy finding.RuleId
+                emissions |> List.mapi (fun emission _ ->
+                    {
+                        ruleId = finding.RuleId
+                        path = finding.Path
+                        symbol = finding.Symbol
+                        line = finding.Line
+                        column = finding.Column
+                        message = finding.Message
+                        fingerprint = finding.Fingerprint
+                        authorityClass = classification
+                        observation =
+                            finding.Observation
+                            |> Option.map (Observations.identity finding.RuleId finding.Symbol finding.Line finding.Column finding.Fingerprint emission)
+                    }))
+            |> List.sortBy findingOrder
             |> List.toArray
 
         let ruleCounts = normalizedFindings |> Array.countBy _.ruleId |> Map.ofArray
@@ -932,7 +999,13 @@ module Authority =
         let sourceReceipts =
             facts.Sources
             |> List.map (fun source ->
-                { path = relative source.Path; disposition = sourceDispositionName source.Disposition; reason = source.Reason })
+                let path =
+                    if source.Origin.IsSome then Observations.portablePath repositoryRoot source.Path
+                    else relative source.Path
+                { path = path
+                  disposition = sourceDispositionName source.Disposition
+                  reason = source.Reason
+                  origin = Option.map Observations.originName source.Origin })
             |> List.sortBy (fun source -> source.path, source.disposition)
             |> List.toArray
 
@@ -987,6 +1060,7 @@ module Authority =
             tests = testReceipts
             rules = normalizedRules
             findings = normalizedFindings
+            scopeSummary = scopeSummary sourceReceipts normalizedFindings
             appliedBaselineRecords = appliedBaselineRecords
             appliedSuppressions = [||]
             policyErrors = decisionFacts.PolicyErrors |> List.distinct |> List.sort |> List.toArray
@@ -1003,6 +1077,8 @@ module Authority =
                 && not (value.Replace('\\', '/').StartsWith("../", StringComparison.Ordinal))
             let projectCount status = receipt.projects |> Array.filter (fun project -> project.status = status) |> Array.length
             let sourceCount status = receipt.sources |> Array.filter (fun source -> source.disposition = status) |> Array.length
+            let sourcesByPath = receipt.sources |> Array.map (fun source -> source.path, source.origin) |> Map.ofArray
+            let occurrenceIds = receipt.findings |> Array.choose (fun finding -> finding.observation |> Option.map _.id)
             let sortedDistinct (values: string[]) = values |> Array.distinct |> Array.sort
             let snapshotValidation = canonicalPolicyIdentity receipt.policy.snapshot
             let snapshotHash = canonicalPolicyBytes receipt.policy.snapshot |> sha256Bytes
@@ -1057,9 +1133,15 @@ module Authority =
                     if not (relativePath project.path) then $"project path is not repository-relative: {project.path}"
                     if not (Set.contains project.status (set [ "loaded"; "failed"; "skipped"; "unsupported" ])) then $"project status is invalid: {project.status}"
                     if String.IsNullOrWhiteSpace(project.projectClass) || Array.isEmpty project.targetFrameworks then $"project identity is incomplete: {project.path}"
+                if receipt.scopeSummary <> scopeSummary receipt.sources receipt.findings then "observation scope summary does not reconcile"
+                if occurrenceIds.Length <> (Array.distinct occurrenceIds).Length then "observation identities contain duplicates"
                 for source in receipt.sources do
                     if not (relativePath source.path) then $"source path is not repository-relative: {source.path}"
                     if not (Set.contains source.disposition (set [ "analyzed"; "compiler-incomplete"; "generated-excluded"; "policy-excluded" ])) then $"source disposition is invalid: {source.disposition}"
+                    match source.origin with
+                    | Some origin when not (Observations.isOriginName origin) -> $"source origin is invalid: {source.path}"
+                    | None when receipt.scopeSummary.IsSome -> $"source origin is missing: {source.path}"
+                    | _ -> ()
                 for test in receipt.tests do
                     if String.IsNullOrWhiteSpace(test.id) || not (relativePath test.project) then "test identity is invalid"
                     match test.status with
@@ -1089,12 +1171,35 @@ module Authority =
                     | _ -> ()
                     if not (isHex 64 finding.fingerprint) then $"finding fingerprint is invalid: {finding.ruleId}"
                     if finding.fingerprint <> findingFingerprint finding.ruleId finding.path finding.line finding.column finding.message then $"finding fingerprint does not reconcile: {finding.ruleId}"
+                    match finding.observation with
+                    | None when receipt.scopeSummary.IsSome -> $"observation identity is missing: {finding.ruleId}"
+                    | None -> ()
+                    | Some identity ->
+                        if identity.schemaVersion <> Observations.SchemaVersion then $"observation schema is invalid: {finding.ruleId}"
+                        let sameSource =
+                            identity.source = finding.path ||
+                            (identity.source.StartsWith("external/", StringComparison.Ordinal) &&
+                             finding.path = "external/" + Path.GetFileName(identity.source))
+                        let coordinates =
+                            match identity.scope with
+                            | "project-target" -> relativePath identity.project && not (String.IsNullOrWhiteSpace identity.targetFramework) && sameSource
+                            | "standalone" -> identity.project = "" && identity.targetFramework = "" && sameSource
+                            | "workspace-graph" -> identity.project = "" && identity.targetFramework = "" && identity.source = identity.locationSource && finding.path = "Architecture"
+                            | _ -> false
+                        if not coordinates || not (relativePath identity.source && relativePath identity.locationSource) then
+                            $"observation source or evaluation context is invalid: {finding.ruleId}"
+                        if identity.endColumn < 0 || (identity.endLine, identity.endColumn) < (finding.line, finding.column) || identity.emission < 0 then
+                            $"observation range or emission is invalid: {finding.ruleId}"
+                        let expectedOrigin = Map.tryFind identity.source sourcesByPath |> Option.flatten |> Option.defaultValue "unattributed"
+                        if identity.origin <> expectedOrigin then $"observation source origin does not reconcile: {finding.ruleId}"
+                        if identity.id <> Observations.digestIdentity finding.ruleId finding.symbol finding.line finding.column finding.fingerprint identity then
+                            $"observation identity does not reconcile: {finding.ruleId}"
                 if receipt.reasons <> (receipt.reasons |> Array.sortBy (fun reason -> reason.code, reason.detail)) then "reason ordering is unstable"
                 if receipt.reasons.Length <> (receipt.reasons |> Array.distinct).Length then "reason evidence contains duplicates"
                 if receipt.projects <> (receipt.projects |> Array.sortBy (fun project -> project.path, project.status)) then "project ordering is unstable"
                 if receipt.sources <> (receipt.sources |> Array.sortBy (fun source -> source.path, source.disposition)) then "source ordering is unstable"
                 if receipt.rules <> (receipt.rules |> Array.sortBy _.ruleId) then "rule ordering is unstable"
-                if receipt.findings <> (receipt.findings |> Array.sortBy (fun finding -> finding.ruleId, finding.path, finding.line, finding.column, finding.message)) then "finding ordering is unstable"
+                if receipt.findings <> (receipt.findings |> Array.sortBy findingOrder) then "finding ordering is unstable"
                 for name, values in [
                     "policy errors", receipt.policyErrors
                     "evidence errors", receipt.evidenceErrors
@@ -1144,6 +1249,7 @@ module Authority =
                         Path = source.path
                         Disposition = sourceDisposition source.disposition
                         Reason = source.reason
+                        Origin = None
                     }) |> Array.toList
                     RequiredTests = receipt.tests |> Array.map (fun test -> {
                         Id = test.id
@@ -1167,6 +1273,7 @@ module Authority =
                         Column = finding.column
                         Message = finding.message
                         Fingerprint = finding.fingerprint
+                        Observation = None
                     }) |> Array.toList
                 }
                 let candidateMissing, candidateErrors = candidateAuthorityEvidence receipt.candidate
@@ -1200,9 +1307,12 @@ module Authority =
 
     let deserializeAndValidateReceipt (bytes: byte[]) =
         try
-            let receipt = JsonSerializer.Deserialize<AuthorityReceipt>(bytes, jsonOptions ())
-            if isNull (box receipt) then Error [ "receipt JSON was null" ]
+            use document = JsonDocument.Parse(ReadOnlyMemory bytes)
+            let root = document.RootElement
+            if root.ValueKind = JsonValueKind.Null then Error [ "receipt JSON was null" ]
             else
+                rejectInvalidTestProducerFields (root.GetProperty("policy").GetProperty("snapshot"))
+                let receipt = root.Deserialize<AuthorityReceipt>(inputJsonOptions)
                 match validateReceipt receipt with
                 | [] -> Ok receipt
                 | errors -> Error errors

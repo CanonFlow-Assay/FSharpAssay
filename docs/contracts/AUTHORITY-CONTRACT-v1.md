@@ -42,8 +42,8 @@ admission.
 contract, Shape contract, deterministic evaluation date, tool identity,
 profiles, seven disjoint rule maturity classes, required project
 classes and target frameworks, tests, baseline identity, configured baseline
-records, and reviewed exceptions. Unknown fields and unsupported versions are
-diagnosed.
+records, and reviewed exceptions. The readers reject unknown or duplicate
+members, missing required members, and unsupported versions.
 
 M3 establishes typed baseline governance, while the current zero-blocker policy
 has no baseline debt and therefore uses identity `none`. Future reviewed records
@@ -80,6 +80,26 @@ Arrays use stable ordering and source paths are repository-relative. SARIF uses
 the same normalized findings and receipt identity. Equivalent evidence in two
 different checkout roots must serialize to byte-identical JSON and SARIF.
 
+The WP2 observation extension adds `sources[].origin`, `findings[].observation`
+and `scopeSummary` to contextual CLI receipts. Older receipts can omit the
+extension. Each observation has schema `fsassay-observation/1.0.0` and a stable
+ID over its evaluation scope, project and target when available, source,
+diagnostic file, rule, full range, symbol, fingerprint, and emission ordinal.
+Stand-alone files and workspace graph checks have explicit scope kinds. Use
+`observation.id` to identify an occurrence. `fingerprint` remains the baseline
+matching input for the legacy finding shape. The current FSA-C05 title uses
+the fingerprint seed of its historical title, preserving recorded occurrence
+IDs for this wording correction. The validator checks the context, IDs, and
+source and finding totals in the extension.
+
+A source origin describes the file independently of its coverage disposition.
+Paket-linked origin requires `Paket=True` and a `Link` on the evaluated compile
+item. Generated origin uses evaluated `AutoGen` metadata, known SDK-generated
+files under `obj`, or a generator header on recognized generated files.
+Exclusions keep their original coverage records. The source identity uses a
+repository-relative path, a path relative to the evaluated NuGet cache for a
+package source, or an opaque path ID for a fixed external input.
+
 The strict public validator validates the complete embedded policy snapshot,
 canonicalizes it with the producer's policy function, and requires its computed
 SHA-256 to match `policy.sha256` before reconstructing requirements and itemized
@@ -91,6 +111,19 @@ exceptions while retaining the policy hash is rejected. Changing only
 missing, failed, blocking or tool-failure evidence into another result. `Pass`
 is always authoritative; a complete conclusive `Fail` is authoritative, while a
 `Fail` with concurrent incompleteness is not.
+
+WP3 adds an optional `requiredTests[].producer` selector to the policy and its
+embedded snapshot. The supported selectors are `mtp-trx` and `xunit-v3-xml`.
+Omission selects `mtp-trx` and preserves legacy policy hashes. An explicit
+selector becomes part of the canonical policy identity. Null, duplicate and
+unknown selectors make the policy invalid.
+
+Required-test evidence in the canonical receipt records the registered project,
+status and reconciled counts. The fresh execution directory retains the
+selected adapter, process arguments and timings, executable input hashes and
+raw report hash. Per-run machine paths and timestamps belong to those execution
+artifacts. The [adapter contract](../handoff/WP3_TEST_ADAPTERS.md) covers
+registered commands and runtime evidence.
 
 This SHA-256 is an internal semantic consistency identity, not a signature and
 not proof of origin. An actor able to replace both snapshot and hash can create
@@ -137,22 +170,27 @@ mismatch, or synthetic-merge mismatch makes the evidence invalid and forces
 
 The pre-M2 `--out-json` payload was an array of file findings. M2 replaced it
 with the versioned receipt object. M3 intentionally bumps the policy and receipt
-schemas from `1.0.0` to `1.1.0`; M2 payloads fail closed and require explicit
-migration. Consumers must validate `schemaVersion` before reading. `--out-sarif` remains SARIF 2.1.0 and uses relative URIs,
+schemas from `1.0.0` to `1.1.0`. The current readers reject older schemas.
+Preserve historical receipts with their matching reader, review a policy in
+the current schema, and run fresh verification for current evidence.
+`--out-sarif` remains SARIF 2.1.0 and uses relative URIs,
 stable fingerprints, and run properties for outcome/policy/candidate identity.
 
-M3 does not ingest test evidence. CI runs 92 tests, but the CLI does not infer
-that ambient success and records policy-required tests as `notRun`. The full
-self-audit consequently remains `Inconclusive`/non-authoritative. A reviewed
-consumer evidence-ingestion surface belongs to a later milestone.
+Ordinary analysis and the full self-audit record policy-required tests as
+`notRun`. `verify` and `assess` produce test evidence through the registered
+adapters. `notRun` and skipped or below-minimum runs limit authority.
 
 The full audit includes frozen Desktop and TypeGym projects. Their unsupported
-status is explicit and prevents authority. The 563 current observations require
-human adjudication and are not proof of product success. Advisory/prototype
-findings must not be automatically refactored by humans or agents.
+status prevents authority. Review advisory and prototype findings before
+changing code in response to them.
 
-M3 project classes are conservative filename-derived categories and fail closed
-to `unsupported` when unknown. Target-framework discovery reads the bounded
-SDK-style project XML; conditional properties and a general multi-target
-compatibility matrix are not qualified. No broader MSBuild compatibility is
-claimed.
+Project classes remain conservative filename-derived categories. Unknown
+classes are `unsupported`. The WP1 workspace qualifies SDK-style F# project
+evaluation under the selected configuration on the pinned toolchain. Tests
+cover `TargetFramework` inherited from `Directory.Build.props`, an imported
+Paket-style `Compile` item, target-specific and Release-specific `Compile`
+items, and generated assembly sources for `net11.0` and `net11.0-windows`.
+The pinned SwaggerProvider solution supplies a separate evaluated-project
+replay. A missing target or a compiler-incomplete source still limits
+authority. Other MSBuild condition forms, SDK combinations, and target
+framework combinations remain outside this qualification.

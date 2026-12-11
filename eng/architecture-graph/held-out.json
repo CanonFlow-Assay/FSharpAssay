@@ -1,0 +1,112 @@
+{
+  "repository": "SwaggerProvider",
+  "commit": "caabeaf80f977918b6f623775d79d5e850d8577c",
+  "tree": "830b092f7b1819fbe9436c9ddc127f3dfef7b077",
+  "profile": "core",
+  "targets": [
+    "net10.0",
+    "netstandard2.0"
+  ],
+  "sources": [
+    {
+      "path": "src/SwaggerProvider.DesignTime/Provider.OpenApiClient.fs",
+      "sha256": "89c7d41285d6a7c9b8748fe405da0fe173a9dc0ae45458002f916804414e8602",
+      "projects": [
+        "src/SwaggerProvider.DesignTime/SwaggerProvider.DesignTime.fsproj"
+      ],
+      "cases": [
+        {
+          "line": 14,
+          "module": "SwaggerProvider.OpenApiCache",
+          "edge": {
+            "line": 15,
+            "target": "SwaggerProvider.Caching"
+          }
+        }
+      ]
+    },
+    {
+      "path": "src/SwaggerProvider.DesignTime/Caching.fs",
+      "sha256": "1301886ffe9708890cee58079d266d3c0a337c7a91928e44f14a55f672755e46",
+      "projects": [
+        "src/SwaggerProvider.DesignTime/SwaggerProvider.DesignTime.fsproj"
+      ],
+      "cases": [
+        {
+          "line": 1,
+          "module": "SwaggerProvider.Caching"
+        }
+      ]
+    },
+    {
+      "path": "src/SwaggerProvider.Runtime/RuntimeHelpers.fs",
+      "sha256": "07139805919c12331bc800043a08206aee581015e738be583d6993be6b1fc0c6",
+      "projects": [
+        "src/SwaggerProvider.DesignTime/SwaggerProvider.DesignTime.fsproj",
+        "src/SwaggerProvider.Runtime/SwaggerProvider.Runtime.fsproj"
+      ],
+      "cases": [
+        {
+          "line": 10,
+          "module": "Swagger.Internal.MediaTypes"
+        },
+        {
+          "line": 40,
+          "module": "Swagger.Internal.RuntimeHelpers"
+        }
+      ]
+    },
+    {
+      "path": "paket-files/fsprojects/FSharp.Data/src/FSharp.Data.Runtime.Utilities/NameUtils.fs",
+      "sha256": "a3ff376b3b0276e5384a5fca2bc064419781f0cc675657d40cde5a540c714433",
+      "projects": [
+        "src/SwaggerProvider.DesignTime/SwaggerProvider.DesignTime.fsproj"
+      ],
+      "cases": [
+        {
+          "line": 2,
+          "module": "FSharp.Data.Runtime.NameUtils",
+          "edge": {
+            "line": 165,
+            "target": "FSharp.Data.Runtime.Pluralizer"
+          }
+        }
+      ]
+    },
+    {
+      "path": "paket-files/fsprojects/FSharp.Data/src/FSharp.Data.Runtime.Utilities/Pluralizer.fs",
+      "sha256": "384d1b6a9c05a1b611105d2bb7bfae37c0c7ffd6f4352adad7496801fdb7a5ee",
+      "projects": [
+        "src/SwaggerProvider.DesignTime/SwaggerProvider.DesignTime.fsproj"
+      ],
+      "cases": [
+        {
+          "line": 12,
+          "module": "FSharp.Data.Runtime.Pluralizer"
+        }
+      ]
+    },
+    {
+      "path": "paket-files/fsprojects/FSharp.TypeProviders.SDK/src/ProvidedTypes.fs",
+      "sha256": "4e3fe2b91e85b5418f6ddc4cd460fcef402896f2dd028f2da751d2c8a4a3c21a",
+      "projects": [
+        "src/SwaggerProvider.DesignTime/SwaggerProvider.DesignTime.fsproj",
+        "src/SwaggerProvider.Runtime/SwaggerProvider.Runtime.fsproj"
+      ],
+      "cases": [
+        {
+          "line": 26,
+          "module": "ProviderImplementation.ProvidedTypes.Utils"
+        },
+        {
+          "line": 1988,
+          "module": "ProviderImplementation.ProvidedTypes.AssemblyReader"
+        },
+        {
+          "line": 4433,
+          "module": "ProviderImplementation.ProvidedTypes.AssemblyReader.Reader"
+        }
+      ]
+    }
+  ]
+}

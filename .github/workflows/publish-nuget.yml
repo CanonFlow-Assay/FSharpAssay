@@ -1,0 +1,119 @@
+name: Publish NuGet package
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type publish-1.0.4 to release FsAssay.Cli 1.0.4
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+  artifact-metadata: write
+
+jobs:
+  publish:
+    name: Qualify and publish FsAssay.Cli 1.0.4
+    if: >-
+      github.ref == 'refs/tags/v1.0.4' &&
+      inputs.confirm == 'publish-1.0.4'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: nuget.org
+
+    steps:
+      - name: Checkout exact release commit
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+
+      - name: Verify exact source and SDK
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(dotnet --version)" = "11.0.100"
+          test -z "$(git status --porcelain --untracked-files=no)"
+
+      - name: Restore and build stable producer
+        run: |
+          dotnet restore FsAssay.Stable.slnx --locked-mode
+          dotnet build FsAssay.Stable.slnx --no-restore --no-incremental --configuration Release
+
+      - name: Qualify stable producer and package consumers
+        run: >-
+          dotnet fsi --warnaserror+ --exec eng/qualify-refresh.fsx
+          artifacts/release/qualification
+
+      - name: Bind tested package identity
+        id: package
+        env:
+          PACKAGE: artifacts/release/qualification/feed/FsAssay.Cli.1.0.4.nupkg
+        run: |
+          package_hash=$(sha256sum "$PACKAGE" | cut -d' ' -f1)
+          test "$package_hash" = "$(jq -r '.sha256' artifacts/release/qualification/package.json)"
+          jq -e --arg source "$GITHUB_SHA" \
+            '.source == $source and .complete == true and .packagePublished == false' \
+            artifacts/release/qualification/qualification.json >/dev/null
+          unzip -t "$PACKAGE"
+          unzip -p "$PACKAGE" FsAssay.Cli.nuspec | grep -F "commit=\"$GITHUB_SHA\""
+          echo "sha256=$package_hash" >>"$GITHUB_OUTPUT"
+
+      - name: Registered FsAssay verification
+        env:
+          FSASSAY_APPROVED_HEAD_SHA: ${{ github.sha }}
+          FSASSAY_PACKAGE_SHA256: ${{ steps.package.outputs.sha256 }}
+          FSASSAY_TRACE_GIT_HISTORY: '1'
+        run: >-
+          artifacts/release/qualification/tool/fsassay verify
+          --configuration Release
+          --out-json artifacts/release/registered.json
+          --out-sarif artifacts/release/registered.sarif
+          --out-toolchain artifacts/release/registered.toolchain.json
+          --test-artifacts artifacts/release/registered-test-evidence
+          FsAssay.Stable.slnx
+
+      - name: Verify registered authority
+        run: >-
+          jq -e '.outcome == "Pass" and .authoritative == true'
+          artifacts/release/registered.json >/dev/null
+
+      - name: Attest tested package bytes
+        uses: actions/attest@v4
+        with:
+          subject-path: artifacts/release/qualification/feed/FsAssay.Cli.1.0.4.nupkg
+
+      - name: Verify package provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE: artifacts/release/qualification/feed/FsAssay.Cli.1.0.4.nupkg
+        run: gh attestation verify "$PACKAGE" --repo "$GITHUB_REPOSITORY"
+
+      - name: Exchange GitHub OIDC token for temporary NuGet key
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: arun6202
+
+      - name: Publish tested package
+        run: >-
+          dotnet nuget push artifacts/release/qualification/feed/FsAssay.Cli.1.0.4.nupkg
+          --api-key "${{ steps.login.outputs.NUGET_API_KEY }}"
+          --source https://api.nuget.org/v3/index.json
+
+      - name: Upload release evidence
+        if: always() && hashFiles('artifacts/release/**/*') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: fsharp-assay-nuget-1.0.4-${{ github.sha }}
+          path: artifacts/release/
+          if-no-files-found: error
+          retention-days: 30
