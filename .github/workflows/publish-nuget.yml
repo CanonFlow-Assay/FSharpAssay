@@ -18,7 +18,7 @@ jobs:
   publish:
     name: Qualify and publish FsAssay.Cli 1.0.4
     if: >-
-      github.ref == 'refs/tags/v1.0.4' &&
+      github.ref == 'refs/tags/v1.0.4-publish.2' &&
       inputs.confirm == 'publish-1.0.4'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -51,18 +51,18 @@ jobs:
       - name: Qualify stable producer and package consumers
         run: >-
           dotnet fsi --warnaserror+ --exec eng/qualify-refresh.fsx
-          artifacts/release/qualification
+          ${{ runner.temp }}/fsassay-release-qualification
 
       - name: Bind tested package identity
         id: package
         env:
-          PACKAGE: artifacts/release/qualification/feed/FsAssay.Cli.1.0.4.nupkg
+          PACKAGE: ${{ runner.temp }}/fsassay-release-qualification/feed/FsAssay.Cli.1.0.4.nupkg
         run: |
           package_hash=$(sha256sum "$PACKAGE" | cut -d' ' -f1)
-          test "$package_hash" = "$(jq -r '.sha256' artifacts/release/qualification/package.json)"
+          test "$package_hash" = "$(jq -r '.sha256' ${{ runner.temp }}/fsassay-release-qualification/package.json)"
           jq -e --arg source "$GITHUB_SHA" \
             '.source == $source and .complete == true and .packagePublished == false' \
-            artifacts/release/qualification/qualification.json >/dev/null
+            ${{ runner.temp }}/fsassay-release-qualification/qualification.json >/dev/null
           unzip -t "$PACKAGE"
           unzip -p "$PACKAGE" FsAssay.Cli.nuspec | grep -F "commit=\"$GITHUB_SHA\""
           echo "sha256=$package_hash" >>"$GITHUB_OUTPUT"
@@ -73,7 +73,7 @@ jobs:
           FSASSAY_PACKAGE_SHA256: ${{ steps.package.outputs.sha256 }}
           FSASSAY_TRACE_GIT_HISTORY: '1'
         run: >-
-          artifacts/release/qualification/tool/fsassay verify
+          ${{ runner.temp }}/fsassay-release-qualification/tool/fsassay verify
           --configuration Release
           --out-json artifacts/release/registered.json
           --out-sarif artifacts/release/registered.sarif
@@ -89,12 +89,12 @@ jobs:
       - name: Attest tested package bytes
         uses: actions/attest@v4
         with:
-          subject-path: artifacts/release/qualification/feed/FsAssay.Cli.1.0.4.nupkg
+          subject-path: ${{ runner.temp }}/fsassay-release-qualification/feed/FsAssay.Cli.1.0.4.nupkg
 
       - name: Verify package provenance
         env:
           GH_TOKEN: ${{ github.token }}
-          PACKAGE: artifacts/release/qualification/feed/FsAssay.Cli.1.0.4.nupkg
+          PACKAGE: ${{ runner.temp }}/fsassay-release-qualification/feed/FsAssay.Cli.1.0.4.nupkg
         run: gh attestation verify "$PACKAGE" --repo "$GITHUB_REPOSITORY"
 
       - name: Exchange GitHub OIDC token for temporary NuGet key
@@ -105,7 +105,7 @@ jobs:
 
       - name: Publish tested package
         run: >-
-          dotnet nuget push artifacts/release/qualification/feed/FsAssay.Cli.1.0.4.nupkg
+          dotnet nuget push ${{ runner.temp }}/fsassay-release-qualification/feed/FsAssay.Cli.1.0.4.nupkg
           --api-key "${{ steps.login.outputs.NUGET_API_KEY }}"
           --source https://api.nuget.org/v3/index.json
 
@@ -114,6 +114,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: fsharp-assay-nuget-1.0.4-${{ github.sha }}
-          path: artifacts/release/
+          path: |
+            artifacts/release/
+            ${{ runner.temp }}/fsassay-release-qualification/
           if-no-files-found: error
           retention-days: 30
