@@ -1,6 +1,14 @@
 # FSharpAssay refresh retrospective
 
-The approved refresh is implemented and locally qualified on code commit `b6660ac4db2ea1ce7965e5f309771603eb71d9c0`, branch `feat/csharp-parity-refresh`. The refresh was subsequently fast-forwarded into the original `FSharpAssay/main` checkout through `f979b8a`. Locked restore and Release build succeed there with zero warnings/errors, and all 120 engine tests plus 13 application tests pass. [Integration evidence](../../artifacts/refresh/integration-f979b8a/integration.json) records that checkout validation. The closing documentation commits preserve the original qualification identities; they do not relabel evidence as execution against later revisions. Exact artifacts and SHA-256 values are in [the qualification index](qualification-index.json).
+Local qualification covered commit `b6660ac4db2ea1ce7965e5f309771603eb71d9c0` on `feat/csharp-parity-refresh`.
+The original `FSharpAssay/main` checkout then advanced to `f979b8a` by fast-forward.
+Locked restore and the Release build succeeded there with zero warnings or errors.
+All 120 engine tests and 13 application tests passed.
+
+The [qualification index](qualification-index.json) records the original commits and local artifact paths.
+The `integration` entry identifies `integration.json` for `f979b8a`.
+The raw reports stay outside Git. Compare each retained copy's digest with its `sha256` field.
+These results cover only the recorded revisions.
 
 ## Results
 
@@ -22,7 +30,10 @@ The approved refresh is implemented and locally qualified on code commit `b6660a
 | Historical source contracts | M1–M4 checks pass against the preserved original revision |
 | Analysis-only self-audit | Four projects loaded/supported, 31 sources analyzed, no compiler-incomplete files; Inconclusive solely because the registered tests were not run by analysis |
 
-The source-bound main record is [qualification.json](../../artifacts/refresh/qualification-b6660ac/qualification.json). Security controls, actual application scan and the existing preview have separate scope records in the index. Hosted CI, publication, human rule admission and production approval are not inferred from these local results.
+For the original `qualification.json`, find the `package-consumer` role in the [indexed artifacts](qualification-index.json).
+That report covers the revision in `qualifiedCodeCommit`.
+The security controls, application scan and preview have separate records.
+Local qualification establishes no hosted build result, publication, human rule admission or production approval.
 
 ## Approved scope reconciliation
 
